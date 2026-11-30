@@ -3,7 +3,7 @@
  */
 
 import { lazy, useEffect } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { ROUTES } from '@/constants/routes';
 import { useAuth, bootstrapSession } from '@/hooks/useAuth';
 import { AppLayout } from '@/layout/AppLayout';
@@ -26,6 +26,7 @@ const CategoriesPage = lazy(() => import('@/pages/services/CategoriesPage'));
 const PricingPage = lazy(() => import('@/pages/services/PricingPage'));
 const AvailabilityPage = lazy(() => import('@/pages/services/AvailabilityPage'));
 const AssignmentsPage = lazy(() => import('@/pages/assignments/AssignmentsPage'));
+const JobTrackingPage = lazy(() => import('@/pages/assignments/JobTrackingPage'));
 const AssignPage = lazy(() => import('@/pages/assignments/AssignPage'));
 const TechBoardPage = lazy(() => import('@/pages/assignments/TechBoardPage'));
 const CustomersListPage = lazy(() => import('@/pages/customers/CustomersListPage'));
@@ -84,6 +85,12 @@ const SettingsIndex = () => {
   return <Navigate to={items[0]?.to ?? ROUTES.DASHBOARD} replace />;
 };
 
+/** Old For Invoice links (bookmarks) open the same page under Assignments. */
+const LegacyForInvoice = () => {
+  const { id } = useParams();
+  return <Navigate to={id ? ROUTES.FOR_INVOICE_DETAIL(id) : ROUTES.FOR_INVOICE} replace />;
+};
+
 const P = (permission: string, element: JSX.Element) => <Route element={<RequirePermission permission={permission} />}>{element}</Route>;
 
 export const AppRoutes = () => {
@@ -126,7 +133,7 @@ export const AppRoutes = () => {
 
           {P('assignments.view', <>
             <Route path={ROUTES.ASSIGNMENTS} element={<AssignmentsPage mode="all" />} />
-            <Route path={ROUTES.JOB_TRACKING} element={<AssignmentsPage mode="tracking" />} />
+            <Route path={ROUTES.JOB_TRACKING} element={<JobTrackingPage />} />
             <Route path={ROUTES.COMPLETED_JOBS} element={<AssignmentsPage mode="completed" />} />
             <Route path={ROUTES.TECH_AVAILABILITY} element={<TechBoardPage mode="availability" />} />
             <Route path={ROUTES.STAFF_SCHEDULE} element={<TechBoardPage mode="schedule" />} />
@@ -167,7 +174,8 @@ export const AppRoutes = () => {
           {P('invoices.create', <Route path={ROUTES.INVOICE_NEW} element={<InvoiceFormPage />} />)}
           {P('forInvoice.view', <>
             <Route path={ROUTES.FOR_INVOICE} element={<ForInvoicePage />} />
-            <Route path="/finance/for-invoice/:id" element={<InvoiceFormPage />} />
+            <Route path={ROUTES.FOR_INVOICE_DETAIL(':id')} element={<InvoiceFormPage />} />
+            <Route path={`${ROUTES.FOR_INVOICE_LEGACY}/:id?`} element={<LegacyForInvoice />} />
           </>)}
           {P('payments.view', <Route path={ROUTES.PAYMENTS} element={<PaymentsPage />} />)}
           {P('payments.approve', <Route path={ROUTES.PAYMENT_VERIFICATION} element={<PaymentsPage verification />} />)}

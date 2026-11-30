@@ -14,9 +14,12 @@ export const prisma = new PrismaClient({
 
 export type Db = PrismaClient | Prisma.TransactionClient;
 
-/** Runs `fn` inside a SERIALIZABLE-safe interactive transaction (MySQL REPEATABLE READ + row locks). */
+/**
+ * Runs `fn` in a transaction. Services lock a row and then read it, so reads must see what the previous
+ * lock holder committed: READ COMMITTED. (REPEATABLE READ would return a snapshot from before the lock.)
+ */
 export const runInTransaction = <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
-  prisma.$transaction(fn, { maxWait: 10_000, timeout: 30_000 });
+  prisma.$transaction(fn, { maxWait: 10_000, timeout: 30_000, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 
 /**
  * Atomically increments and returns a named sequence.

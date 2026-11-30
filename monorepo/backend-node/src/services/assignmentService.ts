@@ -53,6 +53,44 @@ export class AssignmentService {
     return { items, meta: toPageMeta(p, total) };
   }
 
+  /** Live jobs in the field: when each step was reached, and how many jobs are at each step. */
+  async tracking(actor: AuthUser, q: { page?: number; pageSize?: number; search?: string; branchId?: number; status?: BookingStatus; staffId?: number; from?: string; to?: string }) {
+    const branchId = resolveBranchScope(actor, q.branchId);
+    const p = toPageParams(q.page, q.pageSize);
+    const where: Prisma.ServiceBookingWhereInput = {
+      status: { in: ACTIVE_JOB_STATUSES },
+      ...(branchId ? { branchId } : {}),
+      ...(q.staffId ? { assignments: { some: { staffId: q.staffId, isCurrent: true } } } : {}),
+      ...(q.from || q.to ? { scheduledDate: { ...(q.from ? { gte: parseDateOnly(q.from) } : {}), ...(q.to ? { lte: parseDateOnly(q.to) } : {}) } } : {}),
+      ...(q.search
+        ? {
+            OR: [
+              { bookingNumber: { contains: q.search } },
+              { customer: { fullName: { contains: q.search } } },
+              { customer: { mobile: { contains: q.search } } },
+              { assignments: { some: { isCurrent: true, staff: { user: { name: { contains: q.search } } } } } },
+            ],
+          }
+        : {}),
+    };
+    const [{ items, total }, grouped] = await Promise.all([
+      this.bookings.listTracking(q.status ? { ...where, status: q.status } : where, p.skip, p.take),
+      this.bookings.countByStatus(where),
+    ]);
+    const counts = Object.fromEntries(ACTIVE_JOB_STATUSES.map((s) => [s, grouped.find((g) => g.status === s)?._count._all ?? 0]));
+    return {
+      items: items.map(({ statusHistory, ...b }) => {
+        // A reassigned job starts over: only the current technician's steps count.
+        const start = statusHistory.map((h) => h.toStatus).lastIndexOf('ASSIGNED');
+        const current = start >= 0 ? statusHistory.slice(start) : statusHistory;
+        const reached = ACTIVE_JOB_STATUSES.indexOf(b.status);
+        const steps = ACTIVE_JOB_STATUSES.map((status, i) => ({ status, at: i <= reached ? current.filter((h) => h.toStatus === status).pop()?.createdAt ?? null : null }));
+        return { ...b, steps };
+      }),
+      meta: { ...toPageMeta(p, total), counts },
+    };
+  }
+
   /** Ranks technicians by branch, area coverage, skills, availability and workload. */
   async suggest(actor: AuthUser, bookingId: number): Promise<TechnicianSuggestion[]> {
     const b = await this.bookingService.get(actor, bookingId);

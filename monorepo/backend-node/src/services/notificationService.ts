@@ -5,7 +5,7 @@
  */
 
 import { NotificationChannel, Prisma } from '@prisma/client';
-import { DEFAULT_TEMPLATES, Notifications } from '../constants';
+import { DEFAULT_TEMPLATES, Notifications, NotificationTargets } from '../constants';
 import { EngagementRepository } from '../repositories/engagementRepository';
 import { Db } from '../repositories/db';
 import { renderTemplate, toPageMeta, toPageParams } from '../utils/helpers';
@@ -19,6 +19,14 @@ export interface NotifyInput {
   data: Record<string, unknown>;
   dedupeKey?: string;
 }
+
+interface NotificationTarget {
+  type: (typeof NotificationTargets)[keyof typeof NotificationTargets];
+  id: number;
+}
+
+/** Document numbers end at the first space or dot (a completion code may follow the booking number). */
+const docNumber = (v: unknown): string | null => (typeof v === 'string' && v ? v.split(/[\s.]/)[0] : null);
 
 export class NotificationService {
   constructor(
@@ -84,7 +92,36 @@ export class NotificationService {
   async list(userId: number, page?: number, pageSize?: number) {
     const p = toPageParams(page, pageSize);
     const { items, total, unread } = await this.repo.listNotifications(userId, 'IN_APP', p.skip, p.take);
-    return { items, meta: { ...toPageMeta(p, total), unread } };
+    const targets = await this.targets(userId, items.map((n) => n.data));
+    return { items: items.map((n, i) => ({ ...n, target: targets[i] })), meta: { ...toPageMeta(p, total), unread } };
+  }
+
+  /**
+   * What each notification is about. Resolved from the numbers stored with it, so notifications sent
+   * before this existed open too. Access is still checked by the page that opens.
+   */
+  private async targets(userId: number, data: Prisma.JsonValue[]): Promise<Array<NotificationTarget | null>> {
+    const rows = data.map((d) => {
+      const o = (d && typeof d === 'object' && !Array.isArray(d) ? d : {}) as Record<string, unknown>;
+      return {
+        booking: docNumber(o.bookingNumber),
+        invoice: docNumber(o.invoiceNumber),
+        amc: docNumber(o.amcNumber),
+        payment: typeof o.reference === 'string' && o.reference ? o.reference : null,
+      };
+    });
+    const pick = (k: keyof (typeof rows)[number]) => [...new Set(rows.map((r) => r[k]).filter((v): v is string => !!v))];
+    const found = await this.repo.findNotificationRecords(userId, { bookings: pick('booking'), invoices: pick('invoice'), amcs: pick('amc'), payments: pick('payment') });
+    return rows.map((r) => {
+      const invoice = r.invoice ? found.invoices.find((x) => x.invoiceNumber === r.invoice) : undefined;
+      if (invoice) return { type: NotificationTargets.INVOICE, id: invoice.id };
+      const payment = r.payment ? found.payments.find((x) => x.paymentNumber === r.payment || x.referenceNumber === r.payment) : undefined;
+      if (payment) return payment.invoiceId ? { type: NotificationTargets.INVOICE, id: payment.invoiceId } : { type: NotificationTargets.PAYMENT, id: payment.id };
+      const booking = r.booking ? found.bookings.find((x) => x.bookingNumber === r.booking) : undefined;
+      if (booking) return { type: NotificationTargets.BOOKING, id: booking.id };
+      const amc = r.amc ? found.amcs.find((x) => x.amcNumber === r.amc) : undefined;
+      return amc ? { type: NotificationTargets.AMC, id: amc.id } : null;
+    });
   }
 
   async markRead(userId: number, ids: number[] | 'all') {
@@ -105,7 +142,8 @@ export class NotificationService {
         } else if (n.channel === 'PUSH') {
           const tokens = n.user.deviceTokens.map((t) => t.token);
           if (!tokens.length) throw new Error('No device tokens');
-          await this.push.send(tokens, n.title, n.body, { event: n.eventType, ...(Object.fromEntries(Object.entries((n.data as Record<string, unknown>) ?? {}).map(([k, v]) => [k, String(v)]))) });
+          const [target] = await this.targets(n.userId, [n.data]);
+          await this.push.send(tokens, n.title, n.body, { event: n.eventType, ...(target ? { targetType: target.type, targetId: String(target.id) } : {}), ...(Object.fromEntries(Object.entries((n.data as Record<string, unknown>) ?? {}).map(([k, v]) => [k, String(v)]))) });
         } else if (n.channel === 'WHATSAPP') {
           await this.whatsapp.sendText(`${n.user.countryCode}${n.user.mobile}`.replace(/\D/g, ''), `${n.title}\n${n.body}`);
         }

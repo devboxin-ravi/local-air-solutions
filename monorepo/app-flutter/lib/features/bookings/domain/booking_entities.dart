@@ -1,6 +1,7 @@
 /// Booking entities and booking-draft business rules. Pure Dart.
 library;
 
+import '../../../core/constants/app_constants.dart';
 import '../../catalog/domain/catalog_entities.dart';
 
 class BookingLine {
@@ -67,6 +68,21 @@ class BookingDetail {
   final List<({int id, String number, double total, double balance, String status})> invoices;
   final List<({String method, double amount, String status})> payments;
   final List<({String kind, String path})> photos;
+
+  Iterable<({int id, String number, double total, double balance, String status})> get _issued =>
+      invoices.where((i) => i.status != PaymentState.invoiceDraft && i.status != PaymentState.invoiceCancelled);
+
+  /// Submitted or collected, waiting for the office to verify.
+  double get pendingVerification => payments.where((p) => p.status == PaymentState.pendingVerification).fold(0, (s, p) => s + p.amount);
+
+  /// What the customer should see; issued invoices decide once they exist.
+  String get paymentState => _issued.isEmpty
+      ? summary.paymentStatus
+      : PaymentState.of(
+          total: _issued.fold(0, (s, i) => s + i.total),
+          balance: _issued.fold(0, (s, i) => s + i.balance),
+          pending: pendingVerification,
+        );
 }
 
 /// Customer booking draft with validation and estimate rules.

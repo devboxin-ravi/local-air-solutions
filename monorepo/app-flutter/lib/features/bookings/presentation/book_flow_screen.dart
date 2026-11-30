@@ -91,7 +91,7 @@ class BookFlowScreen extends ConsumerWidget {
                       final router = GoRouter.of(context);
                       router.go(AppRoutes.bookingSuccess, extra: created);
                       // Chose "Pay online": open checkout on top of the confirmation screen.
-                      if (payOnline) unawaited(router.push(AppRoutes.payment, extra: (bookingId: created.id, invoiceId: null, amount: amount, label: created.number, startOnline: true)));
+                      if (payOnline) unawaited(router.push(AppRoutes.payment, extra: (bookingId: created.id, invoiceId: null, amount: amount, label: created.number, method: PaymentMethods.razorpay, technician: null)));
                     },
                   ),
                 ),

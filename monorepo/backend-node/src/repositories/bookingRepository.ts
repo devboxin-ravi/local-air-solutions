@@ -47,6 +47,21 @@ export class BookingRepository {
     return { items, total };
   }
 
+  /** Jobs in the field with their status times, latest movement first. */
+  async listTracking(where: Prisma.ServiceBookingWhereInput, skip: number, take: number, db: Db = prisma) {
+    const [items, total] = await Promise.all([
+      db.serviceBooking.findMany({
+        where,
+        skip,
+        take,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        include: { ...bookingListInclude, statusHistory: { orderBy: { id: 'asc' }, select: { toStatus: true, createdAt: true } } },
+      }),
+      db.serviceBooking.count({ where }),
+    ]);
+    return { items, total };
+  }
+
   findForCalendar(where: Prisma.ServiceBookingWhereInput, db: Db = prisma) {
     return db.serviceBooking.findMany({ where, include: bookingListInclude, orderBy: [{ scheduledDate: 'asc' }, { id: 'asc' }], take: 1000 });
   }

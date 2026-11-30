@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -71,6 +72,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       body: SafeArea(
         child: Form(
           key: _form,
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
           child: ListView(padding: const EdgeInsets.all(Space.page), children: [
             Text('Book trusted AC & appliance services in minutes.', style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: AppColors.slate)),
             const SizedBox(height: Space.xl),
@@ -81,9 +83,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               ),
             TextFormField(controller: _name, textCapitalization: TextCapitalization.words, maxLength: Limits.nameMax, decoration: const InputDecoration(labelText: 'Full name *', prefixIcon: Icon(Icons.person_outline), counterText: ''), validator: Validators.name),
             const SizedBox(height: Space.lg),
-            TextFormField(controller: _mobile, keyboardType: TextInputType.phone, maxLength: 10, decoration: const InputDecoration(labelText: 'Mobile number *', prefixText: '${AppConstants.countryCode} ', counterText: ''), validator: Validators.mobile),
+            TextFormField(controller: _mobile, keyboardType: TextInputType.phone, inputFormatters: [FilteringTextInputFormatter.digitsOnly], maxLength: Limits.mobileLength, decoration: const InputDecoration(labelText: 'Mobile number *', prefixText: '${AppConstants.countryCode} ', counterText: ''), validator: Validators.mobile),
             const SizedBox(height: Space.lg),
-            TextFormField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email (optional)', prefixIcon: Icon(Icons.mail_outline)), validator: Validators.optionalEmail),
+            TextFormField(controller: _email, keyboardType: TextInputType.emailAddress, maxLength: Limits.emailMax, decoration: const InputDecoration(labelText: 'Email (optional)', prefixIcon: Icon(Icons.mail_outline), counterText: ''), validator: Validators.optionalEmail),
             const SizedBox(height: Space.lg),
             TextFormField(
               controller: _pw,
@@ -120,7 +122,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             const SizedBox(height: Space.lg),
             TextFormField(controller: _line1, maxLength: Limits.addressMax, decoration: const InputDecoration(labelText: 'House / street / area *', counterText: ''), validator: Validators.length(Limits.addressMin, Limits.addressMax, label: 'Address')),
             const SizedBox(height: Space.lg),
-            TextFormField(controller: _pin, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'PIN code *', counterText: ''), validator: Validators.pincode),
+            TextFormField(controller: _pin, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], maxLength: Limits.pincodeLength, decoration: const InputDecoration(labelText: 'PIN code *', counterText: ''), validator: Validators.pincode),
             const SizedBox(height: Space.xxl),
             PrimaryButton(label: 'Create account', loading: _loading, onPressed: _submit),
             const SizedBox(height: Space.lg),

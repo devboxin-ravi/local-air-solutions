@@ -11,7 +11,7 @@ import { useAmcList, useInvoiceList, usePaymentList } from '@/hooks/useFinance';
 import { useReminderList } from '@/hooks/useEngagement';
 import { useAuth } from '@/hooks/useAuth';
 import { ROUTES } from '@/constants/routes';
-import { formatDate, formatDateTime, formatMoney, humanize, initials, mapsDirectionsUrl } from '@/lib/utils';
+import { formatDate, formatDateTime, formatMoney, formatMoneyExact, humanize, initials, mapsDirectionsUrl } from '@/lib/utils';
 import type { Address, AmcContract, Booking, Invoice, LedgerEntry, Payment, Reminder } from '@/types';
 import { Badge, EmptyState, ErrorState, KeyValue, LoadingBlock, PageHeader, SectionCard, StatusBadge } from '@/components/common';
 import { DataTable, type Column } from '@/components/DataTable';
@@ -198,16 +198,16 @@ export const LedgerTab = ({ customerId }: { customerId: number }) => {
     { key: 'ref', header: 'Reference', cell: (l) => l.referenceNumber ?? '—' },
     { key: 'type', header: 'Type', cell: (l) => <Badge tone={l.entryType === 'PAYMENT' ? 'green' : l.entryType === 'INVOICE' ? 'blue' : 'neutral'}>{humanize(l.entryType)}</Badge> },
     { key: 'desc', header: 'Description', cell: (l) => <span className="line-clamp-1">{l.description}</span> },
-    { key: 'dr', header: 'Debit', align: 'right', cell: (l) => <span className="num">{Number(l.debit) ? formatMoney(l.debit) : '—'}</span> },
-    { key: 'cr', header: 'Credit', align: 'right', cell: (l) => <span className="num text-brand-green-700">{Number(l.credit) ? formatMoney(l.credit) : '—'}</span> },
-    { key: 'bal', header: 'Balance', align: 'right', cell: (l) => <span className="num font-semibold">{formatMoney(l.balanceAfter)}</span> },
+    { key: 'dr', header: 'Debit', align: 'right', cell: (l) => <span className="num">{Number(l.debit) ? formatMoneyExact(l.debit) : '—'}</span> },
+    { key: 'cr', header: 'Credit', align: 'right', cell: (l) => <span className="num text-brand-green-700">{Number(l.credit) ? formatMoneyExact(l.credit) : '—'}</span> },
+    { key: 'bal', header: 'Balance', align: 'right', cell: (l) => <span className="num font-semibold">{formatMoneyExact(l.balanceAfter)}</span> },
   ];
   return (
     <div className="space-y-4">
       {data && (
         <div className="grid gap-4 sm:grid-cols-3">
-          <SummaryTile label="Total billed (debit)" value={formatMoney(data.summary.totalDebit)} />
-          <SummaryTile label="Total received (credit)" value={formatMoney(data.summary.totalCredit)} tone="green" />
+          <SummaryTile label="Total billed (debit)" value={formatMoneyExact(data.summary.totalDebit)} />
+          <SummaryTile label="Total received (credit)" value={formatMoneyExact(data.summary.totalCredit)} tone="green" />
           <SummaryTile label={data.summary.balance >= 0 ? 'Outstanding balance' : 'Advance / credit'} value={formatMoney(Math.abs(data.summary.balance))} tone={data.summary.balance > 0 ? 'red' : 'green'} />
         </div>
       )}

@@ -49,8 +49,10 @@ export const ROUTES = {
   AMC_REPORTS: '/amc/reports',
 
   INVOICES: '/finance/invoices',
-  FOR_INVOICE: '/finance/for-invoice',
-  FOR_INVOICE_DETAIL: (id: number | string) => `/finance/for-invoice/${id}`,
+  FOR_INVOICE: '/assignments/for-invoice',
+  FOR_INVOICE_DETAIL: (id: number | string) => `/assignments/for-invoice/${id}`,
+  /** Where For Invoice lived before it moved to Assignments; redirected. */
+  FOR_INVOICE_LEGACY: '/finance/for-invoice',
   INVOICE_NEW: '/finance/invoices/new',
   INVOICE_DETAIL: (id: number | string) => `/finance/invoices/${id}`,
   PAYMENTS: '/finance/payments',

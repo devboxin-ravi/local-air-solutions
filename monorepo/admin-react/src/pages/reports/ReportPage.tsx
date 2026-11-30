@@ -12,7 +12,7 @@ import { useBranchScope } from '@/hooks/useBranchScope';
 import { useColumnResize } from '@/hooks/useColumnResize';
 import { ROUTES } from '@/constants/routes';
 import { SERIAL_COLUMN } from '@/constants/ui';
-import { cn, formatCompactMoney, formatMoney, formatNumber, humanize, serialNumber, toYmd } from '@/lib/utils';
+import { cn, formatCompactMoney, formatMoney, formatMoneyExact, formatNumber, humanize, serialNumber, toYmd } from '@/lib/utils';
 import { EmptyState, ErrorState, LoadingBlock, PageHeader, SectionCard } from '@/components/common';
 import { DateRange } from '@/components/Filters';
 import { ColumnResizer } from '@/components/DataTable';
@@ -117,7 +117,7 @@ export default function ReportPage({ reportKey }: { reportKey?: string }) {
                     {data.columns.map((c) => {
                       const v = r[c.key];
                       const numeric = c.money || typeof v === 'number';
-                      return <td key={c.key} className={`px-4 py-3 ${numeric ? 'num text-right' : ''}`}>{c.money ? formatMoney(v) : typeof v === 'number' ? formatNumber(v) : humanize(String(v)) === String(v).toUpperCase() ? humanize(String(v)) : String(v)}</td>;
+                      return <td key={c.key} className={`px-4 py-3 ${numeric ? 'num text-right' : ''}`}>{c.money ? formatMoneyExact(v) : typeof v === 'number' ? formatNumber(v) : humanize(String(v)) === String(v).toUpperCase() ? humanize(String(v)) : String(v)}</td>;
                     })}
                   </tr>
                 ))}

@@ -4,7 +4,7 @@
  */
 
 import { z } from 'zod';
-import { Limits, Pagination, Patterns, ValidationMessages } from '../constants';
+import { IST_OFFSET_MS, Limits, Pagination, Patterns, ValidationMessages } from '../constants';
 
 export const trimmed = (min: number, max: number) => z.string().trim().min(min).max(max);
 export const optionalTrimmed = (max: number) =>
@@ -16,7 +16,7 @@ export const optionalTrimmed = (max: number) =>
     .nullable()
     .transform((v) => (v === '' ? null : v));
 
-export const name = trimmed(Limits.NAME_MIN, Limits.NAME_MAX);
+export const name = trimmed(Limits.NAME_MIN, Limits.NAME_MAX).regex(Patterns.HAS_LETTER, ValidationMessages.NAME_LETTERS);
 export const mobile = z.string().trim().regex(Patterns.INDIAN_MOBILE, ValidationMessages.MOBILE);
 export const optionalMobile = z
   .union([z.literal(''), mobile])
@@ -47,8 +47,23 @@ export const hhmm = z.string().regex(Patterns.TIME_HHMM, ValidationMessages.TIME
 export const id = z.coerce.number().int().positive();
 export const optionalId = z.coerce.number().int().positive().optional().nullable();
 export const money = z.coerce.number().min(0).max(Limits.AMOUNT_MAX).multipleOf(0.01);
+/** Prices and payments are in whole rupees. */
+export const rupees = z.coerce.number().int(ValidationMessages.WHOLE_RUPEES).min(0).max(Limits.AMOUNT_MAX);
 export const gstRate = z.coerce.number().min(0).max(Limits.GST_RATE_MAX);
-export const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+/** A real calendar date: 2026-02-31 is refused instead of rolling over to March. */
+const isCalendarDate = (v: string) => {
+  const d = new Date(`${v}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
+export const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').refine(isCalendarDate, ValidationMessages.DATE);
+export const pastOrToday = dateOnly.refine((v) => Date.parse(`${v}T00:00:00.000Z`) <= Date.now() + IST_OFFSET_MS, ValidationMessages.DATE_NOT_FUTURE);
+export const paymentReference = z.string().trim().regex(Patterns.PAYMENT_REFERENCE, ValidationMessages.PAYMENT_REFERENCE);
+/** '' counts as not given. */
+export const optionalPaymentReference = z
+  .union([z.literal(''), paymentReference])
+  .optional()
+  .nullable()
+  .transform((v) => v || null);
 export const latitude = z.coerce.number().min(-90).max(90).optional().nullable();
 export const longitude = z.coerce.number().min(-180).max(180).optional().nullable();
 export const boolish = z.preprocess((v) => (v === 'true' ? true : v === 'false' ? false : v), z.boolean());

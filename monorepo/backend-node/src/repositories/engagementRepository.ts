@@ -89,6 +89,22 @@ export class EngagementRepository {
     return { items, total, unread };
   }
 
+  /** Ids behind the document numbers mentioned in a user's notifications. */
+  async findNotificationRecords(userId: number, q: { bookings: string[]; invoices: string[]; amcs: string[]; payments: string[] }, db: Db = prisma) {
+    const [bookings, invoices, amcs, payments] = await Promise.all([
+      q.bookings.length ? db.serviceBooking.findMany({ where: { bookingNumber: { in: q.bookings } }, select: { id: true, bookingNumber: true } }) : [],
+      q.invoices.length ? db.invoice.findMany({ where: { invoiceNumber: { in: q.invoices } }, select: { id: true, invoiceNumber: true } }) : [],
+      q.amcs.length ? db.amcContract.findMany({ where: { amcNumber: { in: q.amcs } }, select: { id: true, amcNumber: true } }) : [],
+      q.payments.length
+        ? db.payment.findMany({
+            where: { customer: { userId }, OR: [{ paymentNumber: { in: q.payments } }, { referenceNumber: { in: q.payments } }] },
+            select: { id: true, paymentNumber: true, referenceNumber: true, invoiceId: true },
+          })
+        : [],
+    ]);
+    return { bookings, invoices, amcs, payments };
+  }
+
   markRead(userId: number, ids: number[] | 'all', db: Db = prisma) {
     return db.notification.updateMany({
       where: { userId, readAt: null, ...(ids === 'all' ? {} : { id: { in: ids } }) },

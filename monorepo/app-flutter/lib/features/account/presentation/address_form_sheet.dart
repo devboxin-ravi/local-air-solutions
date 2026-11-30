@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -131,6 +132,7 @@ class _AddressFormState extends ConsumerState<_AddressForm> {
     final List<NamedRef> cities = citiesAsync?.value ?? const [];
     return Form(
       key: _form,
+      autovalidateMode: AutovalidateMode.onUserInteractionIfError,
       child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.page), children: [
         Text(widget.existing == null ? 'Add address' : 'Edit address', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: Space.lg),
@@ -158,9 +160,9 @@ class _AddressFormState extends ConsumerState<_AddressForm> {
         const SizedBox(height: Space.lg),
         TextFormField(controller: _line1, maxLength: Limits.addressMax, decoration: const InputDecoration(labelText: 'House / flat, building, street *', counterText: ''), validator: Validators.length(Limits.addressMin, Limits.addressMax, label: 'Address')),
         const SizedBox(height: Space.md),
-        TextFormField(controller: _line2, maxLength: Limits.addressMax, decoration: const InputDecoration(labelText: 'Area / locality', counterText: '')),
+        TextFormField(controller: _line2, maxLength: Limits.addressMax, decoration: const InputDecoration(labelText: 'Area / locality', counterText: ''), validator: Validators.length(0, Limits.addressMax)),
         const SizedBox(height: Space.md),
-        TextFormField(controller: _landmark, maxLength: 200, decoration: const InputDecoration(labelText: 'Landmark', counterText: '')),
+        TextFormField(controller: _landmark, maxLength: Limits.landmarkMax, decoration: const InputDecoration(labelText: 'Landmark', counterText: ''), validator: Validators.length(0, Limits.landmarkMax)),
         const SizedBox(height: Space.md),
         DropdownButtonFormField<int>(
           key: ValueKey('state-$_fillVersion'),
@@ -187,7 +189,7 @@ class _AddressFormState extends ConsumerState<_AddressForm> {
         ),
         if (citiesAsync != null) LookupStatus(loading: citiesAsync.isLoading, failed: citiesAsync.hasError && !citiesAsync.isLoading, onRetry: () => ref.invalidate(citiesProvider(_stateId!))),
         const SizedBox(height: Space.md),
-        TextFormField(controller: _pin, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'PIN code *', counterText: ''), validator: Validators.pincode),
+        TextFormField(controller: _pin, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], maxLength: Limits.pincodeLength, decoration: const InputDecoration(labelText: 'PIN code *', counterText: ''), validator: Validators.pincode),
         SwitchListTile.adaptive(contentPadding: EdgeInsets.zero, value: _default, onChanged: (v) => setState(() => _default = v), title: const Text('Set as default address'), activeTrackColor: AppColors.green),
         const SizedBox(height: Space.md),
         PrimaryButton(label: 'Save address', loading: _saving, onPressed: _save),

@@ -150,7 +150,7 @@ export default function AmcFormPage() {
               <Input type="number" min={1} max={12} {...form.register('visitFrequencyMonths')} placeholder={PLACEHOLDERS.MONTHS} />
             </Field>
             <Field label="Contract amount (₹)" required error={e.contractAmount?.message} hint={`Before GST · ${formatMoney(form.watch('contractAmount'))}`}>
-              <Input type="number" min={0} step="0.01" {...form.register('contractAmount')} placeholder={PLACEHOLDERS.AMOUNT} />
+              <Input type="number" min={0} step="1" {...form.register('contractAmount')} placeholder={PLACEHOLDERS.AMOUNT} />
             </Field>
             <Controller
               control={form.control}

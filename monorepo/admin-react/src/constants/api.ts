@@ -84,6 +84,7 @@ export const API = {
   BOOKING_ASSIGN: (id: number) => `/bookings/${id}/assign`,
   BOOKING_UNASSIGN: (id: number) => `/bookings/${id}/unassign`,
   ASSIGNMENTS: '/assignments',
+  JOB_TRACKING: '/assignments/tracking',
   AVAILABILITY: '/assignments/availability',
 
   INVOICES: '/invoices',
@@ -125,6 +126,7 @@ export const HTTP = {
   TIMEOUT_MS: 20_000,
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
+  NOT_FOUND: 404,
   CONFLICT: 409,
   UNPROCESSABLE: 422,
   IDEMPOTENCY_HEADER: 'Idempotency-Key',
@@ -134,6 +136,8 @@ export const QUERY = {
   STALE_MS: 30_000,
   /** Bookings change from the technician app, so open screens re-read them. */
   LIVE_REFRESH_MS: 15_000,
+  /** Job Tracking follows technicians closely. */
+  TRACKING_REFRESH_MS: 5_000,
   NOTIFICATION_POLL_MS: 60_000,
   DEFAULT_PAGE_SIZE: 20,
   /** Restoring the session retries while the server is unreachable (e.g. restarting). */

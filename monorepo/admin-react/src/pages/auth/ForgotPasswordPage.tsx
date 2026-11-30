@@ -7,7 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft } from 'lucide-react';
 import { useRequestPasswordReset, useResetPassword } from '@/hooks/useAccount';
-import { passwordField } from '@/lib/validation';
+import { emailOrMobileField, passwordField } from '@/lib/validation';
 import { ROUTES } from '@/constants/routes';
 import { BrandLogo, Field } from '@/components/common';
 import { Button, Card, Input } from '@/components/ui/primitives';
@@ -20,6 +20,7 @@ export default function ForgotPasswordPage() {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [pwError, setPwError] = useState<string>();
+  const [idError, setIdError] = useState<string>();
 
   const request = useRequestPasswordReset((m) => { toast.success(m); setStep('reset'); });
   const reset = useResetPassword((m) => { toast.success(m); navigate(ROUTES.LOGIN); });
@@ -31,8 +32,8 @@ export default function ForgotPasswordPage() {
         <h1 className="text-2xl font-extrabold">Reset password</h1>
         <p className="mt-1 text-[13.5px] text-muted-foreground">{step === 'request' ? 'We’ll send a verification code to the email on your account.' : 'Enter the code and choose a new password.'}</p>
         <div className="mt-6 space-y-4">
-          <Field label="Email or mobile">
-            <Input value={identifier} placeholder={PLACEHOLDERS.LOGIN_ID} onChange={(e) => setIdentifier(e.target.value)} disabled={step === 'reset'} autoFocus />
+          <Field label="Email or mobile" required error={idError}>
+            <Input value={identifier} placeholder={PLACEHOLDERS.LOGIN_ID} onChange={(e) => { setIdentifier(e.target.value); setIdError(undefined); }} disabled={step === 'reset'} autoFocus />
           </Field>
           {step === 'reset' && (
             <>
@@ -40,12 +41,16 @@ export default function ForgotPasswordPage() {
                 <Input inputMode="numeric" maxLength={6} value={code} placeholder={PLACEHOLDERS.OTP} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
               </Field>
               <Field label="New password" error={pwError}>
-                <Input type="password" autoComplete="new-password" value={password} placeholder={PLACEHOLDERS.NEW_PASSWORD} onChange={(e) => setPassword(e.target.value)} />
+                <Input type="password" autoComplete="new-password" value={password} placeholder={PLACEHOLDERS.NEW_PASSWORD} onChange={(e) => { setPassword(e.target.value); setPwError(undefined); }} />
               </Field>
             </>
           )}
           {step === 'request' ? (
-            <Button className="w-full" loading={request.isPending} disabled={identifier.trim().length < 3} onClick={() => request.mutate(identifier.trim())}>
+            <Button className="w-full" loading={request.isPending} onClick={() => {
+              const r = emailOrMobileField.safeParse(identifier);
+              setIdError(r.success ? undefined : r.error.issues[0].message);
+              if (r.success) request.mutate(r.data);
+            }}>
               Send code
             </Button>
           ) : (

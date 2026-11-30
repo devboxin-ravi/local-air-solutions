@@ -3,7 +3,7 @@
  */
 
 import { API } from '@/constants/api';
-import type { AssignInput, Assignment, Booking, QueryParams, Slot, Suggestion, TechAvailability } from '@/types';
+import type { AssignInput, Assignment, Booking, QueryParams, Slot, Suggestion, TechAvailability, TrackedJob } from '@/types';
 import { http } from './apiClient';
 
 export const bookingService = {
@@ -38,5 +38,6 @@ export const slotService = {
 
 export const assignmentService = {
   list: (params?: QueryParams) => http.page<Assignment>(API.ASSIGNMENTS, params),
+  tracking: (params?: QueryParams) => http.page<TrackedJob>(API.JOB_TRACKING, params),
   availability: (params: QueryParams) => http.get<TechAvailability[]>(API.AVAILABILITY, params),
 };

@@ -11,6 +11,8 @@ import { FOR_INVOICE, INVOICE_SHARE, MANUAL_PAYMENT } from '@/constants/ui';
 import { downloadBlob, toNumber } from '@/lib/utils';
 import type { PaymentForm } from '@/lib/validation';
 import type { Customer, QueryParams, ShareLink } from '@/types';
+import { ApiError } from '@/services/apiClient';
+import { HTTP } from '@/constants/api';
 import { errorMessage, useAction } from './useApi';
 import { useCustomerSearch } from './usePeople';
 
@@ -27,6 +29,16 @@ const AFTER_DRAFT_KEYS = FIN_KEYS.filter((k) => k[0] !== 'draft-invoice');
 export const useDraftInvoiceList = (params: QueryParams) =>
   useQuery({ queryKey: ['draft-invoices', params], queryFn: () => draftInvoiceService.list(params), placeholderData: keepPreviousData });
 export const useDraftInvoice = (id?: number) => useQuery({ queryKey: ['draft-invoice', id], queryFn: () => draftInvoiceService.get(id as number), enabled: !!id });
+
+/**
+ * A bill that is no longer a draft (back button, old link, approved in another tab). Approving keeps the
+ * same id, so the issued invoice is looked up under it; without one the bill was removed.
+ */
+export function useFormerDraft(id: number | undefined, draftError: unknown) {
+  const isGone = draftError instanceof ApiError && draftError.status === HTTP.NOT_FOUND;
+  const invoice = useInvoice(isGone ? id : undefined);
+  return { isGone, loading: isGone && invoice.isLoading, invoiceId: isGone ? invoice.data?.id : undefined };
+}
 
 export function useDraftInvoiceActions() {
   return {

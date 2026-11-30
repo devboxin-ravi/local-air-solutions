@@ -43,6 +43,7 @@ class _BookingList extends ConsumerWidget {
       onRefresh: () => ref.refresh(myBookingsProvider(tab).future),
       child: AsyncBody<List<BookingSummary>>(
         value: value,
+        keepDataOnError: true,
         onRetry: () => ref.invalidate(myBookingsProvider(tab)),
         data: (list) => list.isEmpty
             ? ListView(children: [
@@ -81,10 +82,12 @@ class BookingDetailScreen extends ConsumerWidget {
         onRefresh: () => ref.refresh(bookingDetailProvider(bookingId).future),
         child: AsyncBody<BookingDetail>(
           value: value,
+          keepDataOnError: true,
           onRetry: () => ref.invalidate(bookingDetailProvider(bookingId)),
           data: (b) {
             final s = b.summary;
-            final unpaidInvoice = b.invoices.where((i) => i.balance > 0 && i.status != 'CANCELLED').firstOrNull;
+            final unpaidInvoice = b.invoices.where((i) => i.balance > 0 && i.status != PaymentState.invoiceCancelled && i.status != PaymentState.invoiceDraft).firstOrNull;
+            final payable = Fmt.ceilRupee((unpaidInvoice?.balance ?? 0) - b.pendingVerification);
             final canPayPrepaid = s.status == BookingStatus.pendingPayment && s.estimatedTotal > 0;
             final canAddPhotos = BookingStatus.customerCancellable.contains(s.status);
             final showTechnician = b.technicianName != null || BookingStatus.trackingSteps.take(2).contains(s.status);
@@ -121,7 +124,7 @@ class BookingDetailScreen extends ConsumerWidget {
                     child: Row(children: [
                       Text('Estimated', style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
                       const SizedBox(width: Space.sm),
-                      StatusBadge(s.paymentStatus),
+                      PaymentBadge(b.paymentState),
                       const Spacer(),
                       Text(s.estimatedTotal > 0 ? Fmt.money(s.estimatedTotal) : 'On inspection', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.blue)),
                     ]),
@@ -134,6 +137,10 @@ class BookingDetailScreen extends ConsumerWidget {
                   ]),
                 ]),
               ),
+              if (b.paymentState == PaymentState.paid || b.paymentState == PaymentState.pendingVerification) ...[
+                const SizedBox(height: Space.md),
+                PaymentNotice(b.paymentState),
+              ],
               if (b.invoices.isNotEmpty) ...[
                 const SizedBox(height: Space.md),
                 ...b.invoices.map((i) => Padding(
@@ -145,7 +152,7 @@ class BookingDetailScreen extends ConsumerWidget {
                           const IconBox(Icons.receipt_long_rounded, size: 34),
                           const SizedBox(width: Space.md),
                           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(i.number, style: t.titleSmall), Text('Total ${Fmt.money(i.total)} · Due ${Fmt.money(i.balance)}', style: t.bodySmall)])),
-                          StatusBadge(i.status),
+                          PaymentBadge(i.status == PaymentState.invoiceDraft ? i.status : PaymentState.of(total: i.total, balance: i.balance, pending: b.pendingVerification)),
                         ]),
                       ),
                     )),
@@ -162,13 +169,13 @@ class BookingDetailScreen extends ConsumerWidget {
                   ),
                 ),
               ],
-              if (canPayPrepaid || unpaidInvoice != null) ...[
+              if (canPayPrepaid || (unpaidInvoice != null && payable > 0)) ...[
                 const SizedBox(height: Space.md),
                 PrimaryButton(
-                  label: 'Pay ${Fmt.money(unpaidInvoice?.balance ?? s.estimatedTotal)}',
+                  label: 'Pay ${Fmt.money(unpaidInvoice == null ? s.estimatedTotal : payable)}',
                   icon: Icons.account_balance_wallet_rounded,
                   color: AppColors.green,
-                  onPressed: () => context.push(AppRoutes.payment, extra: (bookingId: s.id, invoiceId: unpaidInvoice?.id, amount: unpaidInvoice?.balance ?? s.estimatedTotal, label: unpaidInvoice?.number ?? s.number, startOnline: false)),
+                  onPressed: () => context.push(AppRoutes.payment, extra: (bookingId: s.id, invoiceId: unpaidInvoice?.id, amount: unpaidInvoice == null ? s.estimatedTotal : payable, label: unpaidInvoice?.number ?? s.number, method: null, technician: b.technicianName)),
                 ),
               ],
               const SizedBox(height: Space.md),
@@ -204,18 +211,10 @@ class BookingDetailScreen extends ConsumerWidget {
   }
 
   Future<void> _cancel(BuildContext context, WidgetRef ref, int id) async {
-    final reason = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Cancel booking?'),
-        content: TextField(controller: reason, maxLength: Limits.notesMax, decoration: const InputDecoration(labelText: 'Reason'), minLines: 2, maxLines: 4),
-        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep booking')), TextButton(onPressed: () => Navigator.pop(c, true), style: TextButton.styleFrom(foregroundColor: AppColors.red), child: const Text('Cancel booking'))],
-      ),
-    );
-    if (ok != true) return;
+    final reason = await showTextDialog(context, title: 'Cancel booking?', label: 'Reason', confirm: 'Cancel booking', cancel: 'Keep booking', destructive: true);
+    if (reason == null) return;
     try {
-      await ref.read(bookingRepositoryProvider).cancel(id, reason.text.trim().length >= 3 ? reason.text.trim() : 'Cancelled by customer');
+      await ref.read(bookingRepositoryProvider).cancel(id, reason);
       ref.invalidate(bookingDetailProvider(id));
       ref.invalidate(myBookingsProvider);
       if (context.mounted) showAppSnack(context, 'Booking cancelled');

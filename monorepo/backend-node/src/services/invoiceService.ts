@@ -274,7 +274,9 @@ export class InvoiceService {
       createdById: actor.id,
     });
     if (args.bookingId) {
-      await this.repo.setBookingPaymentStatus(args.bookingId, balanceDue <= 0 ? 'PAID' : amountPaid > 0 ? 'PARTIALLY_PAID' : 'UNPAID', tx);
+      // Money the technician already collected must not look unpaid once the bill is approved.
+      const pending = moneyNumber((await this.repo.sumPendingForBooking(args.bookingId, tx))._sum.amount ?? 0);
+      await this.repo.setBookingPaymentStatus(args.bookingId, balanceDue <= 0 ? 'PAID' : pending > 0 ? 'PENDING_VERIFICATION' : amountPaid > 0 ? 'PARTIALLY_PAID' : 'UNPAID', tx);
     }
     return { id: invoiceId };
   }
@@ -474,8 +476,14 @@ export class InvoiceService {
     if (!inv) throw new NotFoundError('Invoice');
     if (inv.status === 'CANCELLED') throw new BusinessRuleError(ErrorMessages.INVOICE_CANCELLED);
     if (inv.status === 'DRAFT') throw new BusinessRuleError(ErrorMessages.DRAFT_NOT_ISSUED);
-    const amount = capAtBalance ? Math.min(requested, Number(inv.balanceDue)) : requested;
-    if (amount <= 0) return inv;
+    // A payment rounded up to the next rupee settles a balance in paise; the rest is customer credit.
+    const roundedUp = requested - Number(inv.balanceDue) < 1;
+    const amount = capAtBalance || roundedUp ? Math.min(requested, Number(inv.balanceDue)) : requested;
+    if (amount <= 0) {
+      // Already settled by another payment: the booking must not stay on "pending verification".
+      if (inv.bookingId && Number(inv.balanceDue) <= 0) await this.repo.setBookingPaymentStatus(inv.bookingId, 'PAID', tx);
+      return inv;
+    }
     const paid = r2(Number(inv.amountPaid) + amount);
     const balance = r2(Number(inv.grandTotal) - paid);
     if (balance < -0.001) throw new BusinessRuleError(ErrorMessages.PAYMENT_EXCEEDS_BALANCE);

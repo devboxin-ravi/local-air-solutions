@@ -1,6 +1,9 @@
 /// Invoices, payments, AMC and reminders entities. Pure Dart.
 library;
 
+import '../../../core/constants/app_constants.dart';
+import '../../../core/utils/formatters.dart';
+
 class InvoiceLine {
   const InvoiceLine({required this.description, required this.quantity, required this.rate, required this.amount, required this.gstRate});
   final String description;
@@ -8,6 +11,15 @@ class InvoiceLine {
   final double rate;
   final double amount;
   final double gstRate;
+}
+
+/// A payment made against an invoice (or on its job before the bill existed).
+class InvoicePayment {
+  const InvoicePayment({required this.method, required this.amount, required this.status, required this.date});
+  final String method;
+  final double amount;
+  final String status;
+  final String date;
 }
 
 class Invoice {
@@ -28,7 +40,9 @@ class Invoice {
     this.sgst = 0,
     this.igst = 0,
     this.bookingNumber,
+    this.technicianName,
     this.lines = const [],
+    this.payments = const [],
   });
 
   final int id;
@@ -47,9 +61,26 @@ class Invoice {
   final double roundOff;
   final double amountPaid;
   final double balanceDue;
+
+  /// Submitted or collected, waiting for the office to verify.
+  double get pendingVerification => payments.where((p) => p.status == PaymentState.pendingVerification).fold(0, (s, p) => s + p.amount);
   final bool isFreeService;
   final String? bookingNumber;
+
+  /// Technician on the invoice's job, if any.
+  final String? technicianName;
   final List<InvoiceLine> lines;
+  final List<InvoicePayment> payments;
+
+  bool get isCancelled => status == PaymentState.invoiceCancelled;
+
+  /// What the customer should see.
+  String get paymentState => isCancelled ? status : PaymentState.of(total: grandTotal, balance: balanceDue, pending: pendingVerification);
+
+  bool get awaitsPayment => !isCancelled && balanceDue > 0;
+
+  /// Not yet covered by verified or under-verification payments.
+  double get payable => awaitsPayment && balanceDue > pendingVerification ? Fmt.ceilRupee(balanceDue - pendingVerification) : 0;
 }
 
 class PaymentRecord {

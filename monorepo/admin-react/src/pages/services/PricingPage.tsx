@@ -64,7 +64,7 @@ export default function PricingPage() {
                     </NativeSelect>
                   </Field>
                   <Field label="New price (₹)" required error={errors.price} htmlFor="new-price">
-                    <Input id="new-price" type="number" inputMode="decimal" min="0" step="0.01" placeholder="0.00" value={price} onChange={(e) => { setPrice(e.target.value); clear('price'); }} />
+                    <Input id="new-price" type="number" inputMode="numeric" min="0" step="1" placeholder="0" value={price} onChange={(e) => { setPrice(e.target.value); clear('price'); }} />
                   </Field>
                   <Button className="w-full" loading={actions.setPrice.isPending} onClick={updatePrice}>
                     <IndianRupee /> Update price

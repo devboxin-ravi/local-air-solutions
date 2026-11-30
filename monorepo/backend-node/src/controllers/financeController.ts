@@ -97,14 +97,11 @@ export const refundPayment = asyncHandler(async (req, res) => {
 });
 export const submitUpiPayment = asyncHandler(async (req, res) => {
   const saved = (res.locals.files as UploadedFileInfo[] | undefined) ?? [];
-  const body = {
-    bookingId: req.body.bookingId ? Number(req.body.bookingId) : null,
-    invoiceId: req.body.invoiceId ? Number(req.body.invoiceId) : null,
-    amcContractId: req.body.amcContractId ? Number(req.body.amcContractId) : null,
-    amount: Number(req.body.amount),
-    referenceNumber: req.body.referenceNumber,
-  };
-  sendCreated(res, await services().payments.submitUpi(actorOf(req), body, saved[0]?.path ?? null, idempotencyKey(req)));
+  sendCreated(res, await services().payments.submitUpi(actorOf(req), req.body, saved[0]?.path ?? null, idempotencyKey(req)));
+});
+export const submitCashPayment = asyncHandler(async (req, res) => {
+  const saved = (res.locals.files as UploadedFileInfo[] | undefined) ?? [];
+  sendCreated(res, await services().payments.submitCash(actorOf(req), req.body, saved[0]?.path ?? null, idempotencyKey(req)));
 });
 export const createRazorpayOrder = asyncHandler(async (req, res) => {
   sendCreated(res, await services().payments.createRazorpayOrder(actorOf(req), req.body));

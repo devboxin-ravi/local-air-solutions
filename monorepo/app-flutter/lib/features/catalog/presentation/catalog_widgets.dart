@@ -16,7 +16,7 @@ String priceText(ServiceItem s) => s.isQuotation
     ? 'Price on inspection'
     : s.isFree
         ? 'Free'
-        : '${s.isStarting ? 'From ' : ''}${Fmt.moneyShort(s.price)}';
+        : '${s.isStarting ? 'From ' : ''}${Fmt.money(s.price)}';
 
 IconData iconForCategory(String name) {
   final n = name.toLowerCase();
@@ -56,7 +56,7 @@ class ServiceThumb extends StatelessWidget {
 String? priceCaption(ServiceItem s) => s.isQuotation || s.isFree ? null : (s.isStarting ? 'Starts at' : 'Price');
 
 /// Price amount without the "From" prefix (the caption carries it).
-String priceAmount(ServiceItem s) => s.isQuotation ? 'On inspection' : (s.isFree ? 'Free' : Fmt.moneyShort(s.price));
+String priceAmount(ServiceItem s) => s.isQuotation ? 'On inspection' : (s.isFree ? 'Free' : Fmt.money(s.price));
 
 /// Which appliance illustration best represents a service (null → use the category icon).
 ApplianceKind? applianceFor(ServiceItem s) {

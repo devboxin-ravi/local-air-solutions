@@ -10,7 +10,7 @@ import { useTechnicians } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
 import { ROUTES } from '@/constants/routes';
 import { SERIAL_COLUMN } from '@/constants/ui';
-import { cn, formatDate, formatMoney, humanize, serialNumber, toNumber } from '@/lib/utils';
+import { cn, formatDate, formatMoney, formatMoneyExact, humanize, serialNumber, toNumber } from '@/lib/utils';
 import { Badge, BrandLogo, ConfirmDialog, ErrorState, LoadingBlock, PageHeader, SectionCard, StatusBadge } from '@/components/common';
 import { RecordPaymentDialog, TotalsSummary } from '@/components/FinanceWidgets';
 import { ChipMultiSelect } from '@/components/Pickers';
@@ -123,10 +123,10 @@ export default function InvoiceDetailPage() {
                       <td className="px-3 py-3 font-medium text-brand-navy">{it.description}</td>
                       <td className="px-3 py-3 text-slate-500">{it.hsnSac ?? '—'}</td>
                       <td className="num px-3 py-3 text-right">{it.quantity}</td>
-                      <td className="num px-3 py-3 text-right">{formatMoney(it.rate)}</td>
-                      <td className="num px-3 py-3 text-right">{toNumber(it.discount) ? formatMoney(it.discount) : '—'}</td>
+                      <td className="num px-3 py-3 text-right">{formatMoneyExact(it.rate)}</td>
+                      <td className="num px-3 py-3 text-right">{toNumber(it.discount) ? formatMoneyExact(it.discount) : '—'}</td>
                       <td className="num px-3 py-3 text-right">{toNumber(it.gstRate)}%</td>
-                      <td className="num px-3 py-3 text-right font-semibold">{formatMoney(it.amount)}</td>
+                      <td className="num px-3 py-3 text-right font-semibold">{formatMoneyExact(it.amount)}</td>
                     </tr>
                   ))}
                 </tbody>

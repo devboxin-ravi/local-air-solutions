@@ -46,7 +46,7 @@ export const PLACEHOLDERS = {
   GST_STATE_CODE: 'e.g. 22',
   TIMEZONE: 'e.g. Asia/Kolkata',
   // Money & numbers
-  AMOUNT: '0.00',
+  AMOUNT: '0',
   QUANTITY: '1',
   MONTHS: 'e.g. 6',
   DAYS: 'e.g. 7',
@@ -106,6 +106,13 @@ export const INVOICE_SHARE = {
 
 /** "Receive payment" dialog. */
 export const RECEIVE_PAYMENT = {
+  GIVEN_TO: 'Received by',
+  NOTE: 'Note',
+  VIEW_PROOF: 'View file',
+  PROOF_TITLE: 'Attached file',
+  OPEN_PROOF: 'Open in new tab',
+  NO_PROOF: 'No file attached',
+  ENLARGE_PROOF: 'Click to enlarge',
   TITLE: 'Receive payment',
   RECEIVED_BY: 'Received by',
   OTHERS: 'Others',
@@ -152,6 +159,26 @@ export const PERMISSION_MATRIX = {
 export const PASSWORD_TOGGLE = {
   SHOW: 'Show password',
   HIDE: 'Hide password',
+} as const;
+
+/** Job Tracking: steps of a job in the field, in order. */
+export const TRACKING_STEPS = [
+  { status: 'ASSIGNED', label: 'Assigned' },
+  { status: 'ACCEPTED', label: 'Accepted' },
+  { status: 'ON_THE_WAY', label: 'On the way' },
+  { status: 'ARRIVED', label: 'Arrived' },
+  { status: 'IN_PROGRESS', label: 'In progress' },
+] as const;
+export const JOB_TRACKING = {
+  TITLE: 'Job Tracking',
+  DESCRIPTION: 'Live jobs in the field, with the technician and the time of every step.',
+  LIVE: 'Live',
+  OFFLINE: 'Reconnecting…',
+  UPDATED: 'Updated',
+  ALL: 'All jobs',
+  EMPTY: 'No jobs in the field right now',
+  SEARCH: 'Booking no., customer or technician…',
+  NO_TECHNICIAN: 'No technician',
 } as const;
 
 /** Payment settings: method cards and Razorpay keys dialog. */
@@ -271,6 +298,8 @@ export const SEARCHABLE_SELECT = {
 export const DATE_FORMATS = {
   DISPLAY: 'dd MMM yyyy',
   DISPLAY_TIME: 'dd MMM yyyy, hh:mm a',
+  TIME: 'hh:mm a',
+  TIME_SECONDS: 'hh:mm:ss a',
   ISO_DATE: 'yyyy-MM-dd',
   MONTH: 'MMM yyyy',
   /** Chart axis labels. */
@@ -339,7 +368,7 @@ export const JOB_NOTE_KINDS: Record<string, { label: string; tone: 'amber' | 're
   FINDING: { label: 'Additional finding', tone: 'red' },
 };
 
-/** Accounts → For Invoice (bills of completed jobs awaiting approval). */
+/** Assignments → For Invoice (bills of completed jobs awaiting approval). */
 export const FOR_INVOICE = {
   TITLE: 'For Invoice',
   DESCRIPTION: 'Bills made automatically when a job is completed. Check or edit them (e.g. remove GST), then approve to issue the invoice.',
@@ -513,6 +542,8 @@ export const PATTERNS = {
   GST_STATE_CODE: /^\d{2}$/,
   SAC_CODE: /^\d{4,8}$/,
   UPI_ID: /^[\w.-]{2,256}@[a-zA-Z]{2,64}$/,
+  PAYMENT_REFERENCE: /^[A-Za-z0-9][A-Za-z0-9/_-]{5,34}$/,
+  HAS_LETTER: /\p{L}/u,
   MASTER_CODE: /^[A-Z0-9-]+$/,
   PINCODE_LIST: /^\s*[1-9]\d{5}(\s*,\s*[1-9]\d{5})*\s*$/,
   PASSWORD: /^(?=.*[A-Za-z])(?=.*\d).+$/,
@@ -522,6 +553,12 @@ export const MESSAGES = {
   MOBILE: 'Enter a valid 10-digit Indian mobile number',
   PINCODE: 'Enter a valid 6-digit PIN code',
   EMAIL: 'Enter a valid email',
+  EMAIL_OR_MOBILE: 'Enter a valid email or 10-digit mobile number',
+  PAYMENT_REFERENCE: 'Reference is 6-35 letters or numbers, without spaces',
+  NAME_LETTERS: 'Enter a name, not only numbers or symbols',
+  DATE_NOT_FUTURE: 'The date cannot be in the future',
+  WHOLE_RUPEES: 'Enter whole rupees, without paise',
+  DISCOUNT_TOO_BIG: 'Discount cannot be more than the subtotal',
   GSTIN: 'Enter a valid 15-character GSTIN',
   GST_STATE_CODE: 'Use the 2-digit GST state code, e.g. 22',
   SAC_CODE: 'SAC code is 4 to 8 digits',

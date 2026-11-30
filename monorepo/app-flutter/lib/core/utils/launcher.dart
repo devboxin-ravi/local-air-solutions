@@ -21,5 +21,14 @@ abstract class Launcher {
     return launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  /// Opens the phone's UPI apps; false when none is installed.
+  static Future<bool> upi(String link) async {
+    try {
+      return await launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication);
+    } on Exception {
+      return false;
+    }
+  }
+
   static Future<bool> openUrl(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 }

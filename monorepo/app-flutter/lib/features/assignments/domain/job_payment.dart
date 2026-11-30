@@ -1,6 +1,8 @@
 /// Pay-after-service: what is due on a job and the UPI link behind the technician's QR.
 library;
 
+import '../../../core/utils/upi_link.dart';
+
 class UpiAccount {
   const UpiAccount({required this.key, required this.label, required this.upiId, required this.payeeName});
 
@@ -10,10 +12,18 @@ class UpiAccount {
   final String payeeName;
 
   /// Standard UPI deep link carrying the exact amount; any UPI app can scan it.
-  String paymentLink({required double amount, required String note}) {
-    final query = {'pa': upiId, 'pn': payeeName, 'am': amount.toStringAsFixed(2), 'cu': 'INR', 'tn': note};
-    return 'upi://pay?${query.entries.map((e) => '${e.key}=${Uri.encodeComponent(e.value)}').join('&')}';
-  }
+  String paymentLink({required double amount, required String note}) => upiPaymentLink(upiId: upiId, payeeName: payeeName, amount: amount, note: note);
+}
+
+/// Money recorded on the job and what the office decided about it.
+class JobPaymentEntry {
+  const JobPaymentEntry({required this.number, required this.method, required this.amount, required this.status, this.rejectionReason});
+
+  final String number;
+  final String method;
+  final double amount;
+  final String status;
+  final String? rejectionReason;
 }
 
 class JobPayment {
@@ -25,6 +35,7 @@ class JobPayment {
     required this.upiEnabled,
     required this.cashEnabled,
     required this.accounts,
+    this.entries = const [],
     this.invoiceNumber,
     this.defaultAccount,
   });
@@ -40,9 +51,10 @@ class JobPayment {
   final bool cashEnabled;
   final List<UpiAccount> accounts;
   final int? defaultAccount;
+  final List<JobPaymentEntry> entries;
 
-  /// Nothing to show when there is neither money due nor money awaiting verification.
-  bool get isRelevant => canCollect || pendingVerification > 0;
+  /// Nothing to show when no money is due and none was recorded.
+  bool get isRelevant => canCollect || pendingVerification > 0 || entries.isNotEmpty;
 
   UpiAccount? account(int? key) {
     for (final a in accounts) {
