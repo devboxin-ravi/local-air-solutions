@@ -17,8 +17,17 @@ export const round2 = (v: MoneyInput): Prisma.Decimal => toDecimal(v).toDecimalP
 
 export const moneyNumber = (v: MoneyInput | null | undefined): number => Number(round2(v ?? 0).toFixed(2));
 
-export const formatInr = (v: MoneyInput): string =>
-  new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(moneyNumber(v));
+/** Whole rupees, always up: 824.82 → 825. The tolerance keeps float noise (883.0000001) from adding a rupee. */
+export const ceilRupee = (v: MoneyInput): number => Math.ceil(moneyNumber(v) - 1e-9) || 0;
+
+/** Amounts people pay or read: whole rupees, rounded up. */
+export const formatInr = (v: MoneyInput): string => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(ceilRupee(v));
+
+/** Tax lines and accounting figures, which must add up: paise shown only when there are any. */
+export const formatInrExact = (v: MoneyInput): string => {
+  const n = moneyNumber(v);
+  return new Intl.NumberFormat('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n);
+};
 
 // ─── Dates ───
 export const startOfDay = (d: Date): Date => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));

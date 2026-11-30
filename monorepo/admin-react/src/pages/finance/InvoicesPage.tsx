@@ -10,7 +10,7 @@ import { useInvoiceActions, useInvoiceList } from '@/hooks/useFinance';
 import { useAuth } from '@/hooks/useAuth';
 import { ROUTES } from '@/constants/routes';
 import { GST_FILTER_OPTIONS, ROW_ACTIONS } from '@/constants/ui';
-import { formatDate, formatMoney, humanize, toNumber } from '@/lib/utils';
+import { formatDate, formatMoney, formatMoneyExact, humanize, toNumber } from '@/lib/utils';
 import type { Invoice } from '@/types';
 import { Badge, ConfirmDialog, PageHeader, StatusBadge } from '@/components/common';
 import { DataTable, RowActions, type Column } from '@/components/DataTable';
@@ -31,7 +31,7 @@ export default function InvoicesPage() {
     { key: 'invoiceNumber', header: 'Invoice', cell: (i) => <div><p className="font-semibold text-brand-blue">{i.invoiceNumber}</p><p className="text-xs text-muted-foreground">{i.booking?.bookingNumber ?? i.amcContract?.amcNumber ?? 'Manual'}</p></div> },
     { key: 'date', header: 'Date', cell: (i) => formatDate(i.invoiceDate) },
     { key: 'customer', header: 'Customer', cell: (i) => <div><p className="font-medium">{i.customer.fullName}</p><p className="text-xs text-muted-foreground">{i.customer.mobile}</p></div> },
-    { key: 'gst', header: 'GST', align: 'right', cell: (i) => (toNumber(i.gstTotal) > 0 ? <span className="num">{formatMoney(i.gstTotal)}</span> : <Badge tone="neutral">Non-GST</Badge>) },
+    { key: 'gst', header: 'GST', align: 'right', cell: (i) => (toNumber(i.gstTotal) > 0 ? <span className="num">{formatMoneyExact(i.gstTotal)}</span> : <Badge tone="neutral">Non-GST</Badge>) },
     { key: 'total', header: 'Total', align: 'right', cell: (i) => <span className="num font-semibold">{formatMoney(i.grandTotal)}</span> },
     { key: 'balance', header: 'Balance', align: 'right', cell: (i) => <span className={`num ${Number(i.balanceDue) > 0 ? 'font-semibold text-red-600' : 'text-muted-foreground'}`}>{formatMoney(i.balanceDue)}</span> },
     { key: 'status', header: 'Status', cell: (i) => <div className="flex flex-wrap gap-1"><StatusBadge status={i.status} />{i.isFreeService && <Badge tone="green">Free service</Badge>}</div> },

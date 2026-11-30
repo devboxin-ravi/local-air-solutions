@@ -90,6 +90,16 @@ abstract class Limits {
   static const int addressMax = 500;
   static const int descriptionMax = 2000;
   static const int notesMax = 1000;
+  static const int paymentNoteMax = 500;
+  static const int reasonMin = 3;
+  static const int mobileLength = 10;
+  static const int pincodeLength = 6;
+  static const int landmarkMax = 200;
+  static const int referenceMax = 35;
+  static const int passwordMax = 128;
+
+  /// How far back a cash payment can be dated.
+  static const Duration cashDateRange = Duration(days: 90);
   static const int passwordMin = 8;
   static const int otpLength = 6;
   static const int maxPhotos = 6;
@@ -131,6 +141,86 @@ abstract class HomeDefaults {
   static const List<String> trustPoints = ['Trained technicians', 'Clear pricing', 'GST invoices'];
 }
 
+/// Notification events and targets used to open the right page (mirrors backend constants).
+abstract class NotificationKeys {
+  static const String targetBooking = 'BOOKING';
+  static const String targetInvoice = 'INVOICE';
+  static const String targetPayment = 'PAYMENT';
+  static const String targetAmc = 'AMC';
+
+  static const Set<String> paymentEvents = {'PAYMENT_RECEIVED', 'PAYMENT_REJECTED', 'PAYMENT_PENDING'};
+  static const Set<String> invoiceEvents = {'INVOICE_GENERATED'};
+  static const Set<String> amcEvents = {'AMC_EXPIRING'};
+  static const Set<String> reminderEvents = {'SERVICE_DUE'};
+
+  // Push payload keys
+  static const String event = 'event';
+  static const String targetType = 'targetType';
+  static const String targetId = 'targetId';
+}
+
+/// Customer payment states (mirrors backend enums) and the wording shown for them.
+abstract class PaymentState {
+  static const String unpaid = 'UNPAID';
+  static const String pendingVerification = 'PENDING_VERIFICATION';
+  static const String partiallyPaid = 'PARTIALLY_PAID';
+  static const String paid = 'PAID';
+  static const String verified = 'VERIFIED';
+  static const String invoiceDraft = 'DRAFT';
+  static const String invoiceCancelled = 'CANCELLED';
+
+  static const Map<String, String> labels = {
+    unpaid: 'Payment Due',
+    pendingVerification: 'Verification Pending',
+    partiallyPaid: 'Partly Paid',
+    paid: 'Payment Done',
+    verified: 'Payment Done',
+  };
+  static const String doneNote = 'Payment received and verified. Thank you!';
+  static const String pendingNote = 'Our team is verifying your payment.';
+
+  /// How often an open screen re-checks a payment that is not settled yet.
+  static const Duration refreshInterval = Duration(seconds: 20);
+
+  /// State of a bill from its totals; a settled bill wins over any payment still in the queue.
+  static String of({required double total, required double balance, required double pending}) {
+    if (balance <= 0) return paid;
+    if (pending > 0) return pendingVerification;
+    return balance < total ? partiallyPaid : unpaid;
+  }
+}
+
+/// Payment methods (mirrors backend enum) and their customer wording.
+abstract class PaymentMethods {
+  static const String razorpay = 'RAZORPAY';
+  static const String upi = 'UPI_MANUAL';
+  static const String cash = 'CASH';
+  static const String bankTransfer = 'BANK_TRANSFER';
+
+  static const Map<String, String> labels = {razorpay: 'Online', upi: 'UPI', cash: 'Cash', bankTransfer: 'Bank transfer'};
+
+  static const String upiTitle = 'UPI';
+  static const String upiHint = 'GPay, PhonePe, Paytm or any UPI app';
+  static const String onlineTitle = 'Online payment';
+  static const String onlineHint = 'Card, net banking or wallet, confirmed instantly';
+  static const String cashTitle = 'Cash';
+  static const String cashHint = 'Pay cash to the technician';
+  static const String cashNote = 'Give the cash first, then fill in these details. Our office verifies them and you will see Payment Done here.';
+  static const String cashFormTitle = 'Cash payment details';
+  static const String cashAmountLabel = 'Amount given (₹) *';
+  static const String cashPaidToLabel = 'Given to (technician / staff name) *';
+  static const String cashDateLabel = 'Date given *';
+  static const String cashNoteLabel = 'Receipt no. or note (optional)';
+  static const String cashPhotoLabel = 'Attach receipt photo (optional)';
+  static const String photoAttached = 'Photo attached';
+  static const String cashConfirmTitle = 'Cash given?';
+  static const String submitLabel = 'Submit for verification';
+  static const String submitted = 'Payment submitted. We’ll verify it shortly.';
+  static const String noneAvailable = 'Online payment is not available right now. Please contact support.';
+  static const String upiNotSet = 'Our UPI ID is not available yet. Please choose another method or contact support.';
+  static const String noUpiApp = 'No UPI app found. Scan the QR or copy the UPI ID.';
+}
+
 abstract class Messages {
   static const String networkError = 'Can’t reach the server. Check your internet connection.';
   static const String genericError = 'Something went wrong. Please try again.';
@@ -142,6 +232,12 @@ abstract class Messages {
   static const String required = 'This field is required';
   static const String mobile = 'Enter a valid 10-digit mobile number';
   static const String email = 'Enter a valid email';
+  static const String identifier = 'Enter a valid mobile number, email or username';
+  static const String nameLetters = 'Enter a name, not only numbers or symbols';
+  static const String reference = 'Reference is 6-35 letters or numbers, without spaces';
+  static const String otp = 'Enter the 6-digit code';
+  static const String amount = 'Enter a valid amount';
+  static const String amountDecimals = 'Enter whole rupees, without paise';
   static const String pincode = 'Enter a valid 6-digit PIN code';
   static const String password = 'Min 8 characters with a letter and a number';
   static const String offlineData = 'Showing saved data — you’re offline';

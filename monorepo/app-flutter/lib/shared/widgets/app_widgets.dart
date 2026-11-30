@@ -372,8 +372,11 @@ class GlassIconButton extends StatelessWidget {
 }
 
 class StatusBadge extends StatelessWidget {
-  const StatusBadge(this.status, {super.key, this.large = false});
+  const StatusBadge(this.status, {super.key, this.large = false, this.label});
   final String status;
+
+  /// Replaces the wording derived from [status].
+  final String? label;
   final bool large;
 
   @override
@@ -385,7 +388,44 @@ class StatusBadge extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 6, height: 6, decoration: BoxDecoration(color: fg, shape: BoxShape.circle)),
         const SizedBox(width: 5),
-        Text(Fmt.humanize(status), style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: large ? 13 : 11.5)),
+        Text(label ?? Fmt.humanize(status), style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: large ? 13 : 11.5)),
+      ]),
+    );
+  }
+}
+
+/// Payment status badge with customer wording ("Payment Done", "Verification Pending", …).
+class PaymentBadge extends StatelessWidget {
+  const PaymentBadge(this.state, {super.key, this.large = false});
+  final String state;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) => StatusBadge(state, large: large, label: PaymentState.labels[state]);
+}
+
+/// Full-width note for a finished or under-verification payment; nothing for other states.
+class PaymentNotice extends StatelessWidget {
+  const PaymentNotice(this.state, {super.key});
+  final String state;
+
+  @override
+  Widget build(BuildContext context) {
+    if (state != PaymentState.paid && state != PaymentState.pendingVerification) return const SizedBox.shrink();
+    final done = state == PaymentState.paid;
+    final (fg, bg) = StatusColors.of(state);
+    return Container(
+      padding: const EdgeInsets.all(Space.md),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(Radii.md)),
+      child: Row(children: [
+        Icon(done ? Icons.check_circle_rounded : Icons.hourglass_top_rounded, color: fg),
+        const SizedBox(width: Space.md),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(PaymentState.labels[state]!, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: fg)),
+            Text(done ? PaymentState.doneNote : PaymentState.pendingNote, style: Theme.of(context).textTheme.bodySmall),
+          ]),
+        ),
       ]),
     );
   }
@@ -530,14 +570,18 @@ String friendlyError(Object error) => error is ApiException ? error.message : Me
 /// Renders an AsyncValue with consistent loading / error / data states.
 /// Typed on purpose: Riverpod 3's `when` is an extension method, which a `dynamic` receiver cannot call.
 class AsyncBody<T> extends StatelessWidget {
-  const AsyncBody({super.key, required this.value, required this.data, this.onRetry, this.loadingRows = 4});
+  const AsyncBody({super.key, required this.value, required this.data, this.onRetry, this.loadingRows = 4, this.keepDataOnError = false});
   final AsyncValue<T> value;
+
+  /// Keep showing the last data when a background refresh fails.
+  final bool keepDataOnError;
   final Widget Function(T data) data;
   final VoidCallback? onRetry;
   final int loadingRows;
 
   @override
   Widget build(BuildContext context) => value.when(
+        skipError: keepDataOnError,
         data: data,
         loading: () => LoadingView(rows: loadingRows),
         error: (e, _) => ErrorView(message: friendlyError(e), onRetry: onRetry),
@@ -592,6 +636,62 @@ void showAppSnack(BuildContext context, String message, {bool error = false}) {
         Expanded(child: Text(message)),
       ]),
     ));
+}
+
+/// Asks for a short text and only closes on a valid one. Null when cancelled.
+Future<String?> showTextDialog(BuildContext context, {required String title, required String label, String confirm = 'Save', String cancel = 'Cancel', int min = Limits.reasonMin, bool destructive = false}) =>
+    showDialog<String>(context: context, builder: (_) => _TextDialog(title: title, label: label, confirm: confirm, cancel: cancel, min: min, destructive: destructive));
+
+class _TextDialog extends StatefulWidget {
+  const _TextDialog({required this.title, required this.label, required this.confirm, required this.cancel, required this.min, required this.destructive});
+  final String title;
+  final String label;
+  final String confirm;
+  final String cancel;
+  final int min;
+  final bool destructive;
+
+  @override
+  State<_TextDialog> createState() => _TextDialogState();
+}
+
+class _TextDialogState extends State<_TextDialog> {
+  final _form = GlobalKey<FormState>();
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        content: Form(
+          key: _form,
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+          child: TextFormField(
+            controller: _text,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 5,
+            maxLength: Limits.notesMax,
+            decoration: InputDecoration(labelText: '${widget.label} *'),
+            validator: Validators.length(widget.min, Limits.notesMax, label: widget.label),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(widget.cancel)),
+          TextButton(
+            style: widget.destructive ? TextButton.styleFrom(foregroundColor: AppColors.red) : null,
+            onPressed: () {
+              if (_form.currentState!.validate()) Navigator.pop(context, _text.text.trim());
+            },
+            child: Text(widget.confirm),
+          ),
+        ],
+      );
 }
 
 Future<bool> confirmDialog(BuildContext context, {required String title, required String message, String confirm = 'Confirm', bool destructive = false}) async {

@@ -65,6 +65,8 @@ export const ErrorMessages = {
   INVOICE_HAS_PAYMENTS: 'Invoice has verified payments; reverse them before cancelling.',
   PAYMENT_ALREADY_PROCESSED: 'Payment has already been processed.',
   PAYMENT_EXCEEDS_BALANCE: 'Payment amount exceeds the outstanding balance.',
+  CASH_DISABLED: 'Cash payments are currently disabled.',
+  PAYMENT_AWAITING_VERIFICATION: 'A payment for this invoice is already waiting for verification.',
   DUPLICATE_PAYMENT_REFERENCE: 'A payment with this reference number already exists.',
   RAZORPAY_DISABLED: 'Online payment gateway is not configured yet. Please use UPI.',
   RAZORPAY_SIGNATURE_INVALID: 'Payment signature verification failed.',

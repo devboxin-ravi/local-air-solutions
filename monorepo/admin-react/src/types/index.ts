@@ -342,6 +342,11 @@ export interface Assignment {
   booking: Booking;
 }
 
+/** A job in the field: `at` is null for steps not reached (or not recorded). */
+export interface TrackedJob extends Booking {
+  steps: Array<{ status: string; at: string | null }>;
+}
+
 export interface TechAvailability {
   staffId: number;
   name: string;

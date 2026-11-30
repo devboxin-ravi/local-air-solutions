@@ -99,6 +99,9 @@ export const Notifications = {
   BATCH_SIZE: 50,
 } as const;
 
+/** Record a notification opens when tapped. */
+export const NotificationTargets = { BOOKING: 'BOOKING', INVOICE: 'INVOICE', PAYMENT: 'PAYMENT', AMC: 'AMC' } as const;
+
 export const NotificationEvents = {
   BOOKING_CREATED: 'BOOKING_CREATED',
   BOOKING_CONFIRMED: 'BOOKING_CONFIRMED',

@@ -3,7 +3,7 @@
  */
 
 import { z } from 'zod';
-import { ErrorMessages, Limits } from '../constants';
+import { ErrorMessages, Limits, ValidationMessages } from '../constants';
 import { addressInput } from './auth';
 import {
   boolish,
@@ -49,7 +49,7 @@ export const addressUpdateSchema = addressSchema.partial();
 export const addressListQuery = listQuery.extend({ cityId: z.coerce.number().int().positive().optional(), pincode: z.string().max(6).optional() });
 
 // ─── Staff ───
-export const staffSchema = z.object({
+const staffFields = z.object({
   name,
   /** Personal number: required, used to sign in. */
   mobile,
@@ -68,10 +68,14 @@ export const staffSchema = z.object({
   skillIds: z.array(id).max(50).default([]),
   serviceAreaIds: z.array(id).max(100).default([]),
 });
-export const staffUpdateSchema = staffSchema
+const shiftEndsAfterStart = (v: { workStartTime?: string; workEndTime?: string }) => !v.workStartTime || !v.workEndTime || v.workEndTime > v.workStartTime;
+const SHIFT_ISSUE = { message: ValidationMessages.END_AFTER_START, path: ['workEndTime'] };
+export const staffSchema = staffFields.refine(shiftEndsAfterStart, SHIFT_ISSUE);
+export const staffUpdateSchema = staffFields
   .partial()
   .extend({ status: z.enum(['ACTIVE', 'INACTIVE', 'SUSPENDED']).optional(), statusReason: optionalTrimmed(500) })
-  .refine((v) => v.status !== 'SUSPENDED' || (v.statusReason ?? '').length >= 3, { message: ErrorMessages.SUSPEND_REASON_REQUIRED, path: ['statusReason'] });
+  .refine((v) => v.status !== 'SUSPENDED' || (v.statusReason ?? '').length >= 3, { message: ErrorMessages.SUSPEND_REASON_REQUIRED, path: ['statusReason'] })
+  .refine(shiftEndsAfterStart, SHIFT_ISSUE);
 export const staffListQuery = listQuery.extend({
   isTechnician: boolish.optional(),
   status: z.enum(['ACTIVE', 'INACTIVE', 'SUSPENDED']).optional(),
@@ -91,7 +95,7 @@ export const slotGenerateSchema = z
     workingDays: z.array(z.number().int().min(0).max(6)).optional(),
   })
   .refine((v) => v.toDate >= v.fromDate, { message: 'toDate must be on/after fromDate', path: ['toDate'] });
-export const slotSchema = z.object({ branchId: id, slotDate: dateOnly, startTime: hhmm, endTime: hhmm, capacity: z.coerce.number().int().min(1).max(100) });
+export const slotSchema = z.object({ branchId: id, slotDate: dateOnly, startTime: hhmm, endTime: hhmm, capacity: z.coerce.number().int().min(1).max(100) }).refine((v) => v.endTime > v.startTime, { message: ValidationMessages.END_AFTER_START, path: ['endTime'] });
 export const slotUpdateSchema = z.object({ capacity: z.coerce.number().int().min(0).max(100).optional(), isActive: z.boolean().optional() });
 export const slotListQuery = z.object({ branchId: z.coerce.number().int().positive().optional(), from: dateOnly.optional(), to: dateOnly.optional(), availableOnly: boolish.optional() });
 
@@ -169,6 +173,12 @@ export const assignmentListQuery = listQuery.extend({
   from: dateOnly.optional(),
   to: dateOnly.optional(),
   currentOnly: boolish.optional(),
+});
+export const trackingQuery = listQuery.extend({
+  status: z.enum(['ASSIGNED', 'ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS']).optional(),
+  staffId: z.coerce.number().int().positive().optional(),
+  from: dateOnly.optional(),
+  to: dateOnly.optional(),
 });
 export const availabilityQuery = z.object({ branchId: z.coerce.number().int().positive().optional(), date: dateOnly });
 

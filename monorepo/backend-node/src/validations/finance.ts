@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { INTEGRATION_NAMES, Razorpay as RazorpayConst, type IntegrationName } from '../constants/integrations';
 import { Limits, Patterns, ValidationMessages } from '../constants';
 import { AppContentLimits as AL, MAX_PAYMENT_CHARGE_PERCENT, PaymentPolicies, PROMO_ACTIONS, PROMO_STYLES, SettingKeys, TRACKER_REQUIRED_STEPS, TRACKER_STEP_STATUSES, TrackerLimits, type SettingKey } from '../constants/settings';
-import { boolish, dateOnly, email, gstRate, hhmm, id, listQuery, mobile, money, notes, optionalTrimmed, trimmed } from './common';
+import { boolish, dateOnly, email, gstRate, hhmm, id, listQuery, mobile, money, name, notes, optionalPaymentReference, optionalTrimmed, pastOrToday, paymentReference, rupees, trimmed } from './common';
 
 // ─── Invoices ───
 export const invoiceLineSchema = z.object({
@@ -75,28 +75,33 @@ export const paymentCreateSchema = z
     /** Which company account received UPI/bank money. */
     account: z.coerce.number().int().min(1).max(2).optional(),
     /** Assigned technician, or the name of whoever else took the money. */
-    receivedBy: trimmed(2, 100),
-    amount: money.refine((v) => v > 0, 'Amount must be greater than 0'),
+    receivedBy: name,
+    amount: rupees.refine((v) => v > 0, 'Amount must be greater than 0'),
     referenceNumber: optionalTrimmed(100),
-    receivedAt: dateOnly.optional(),
+    receivedAt: pastOrToday.optional(),
     note: notes,
   })
-  .refine((v) => v.method === 'CASH' || !!v.referenceNumber, { message: 'Reference number is required', path: ['referenceNumber'] });
+  .refine((v) => v.method === 'CASH' || !!v.referenceNumber, { message: 'Reference number is required', path: ['referenceNumber'] })
+  // A cash receipt number may be short (e.g. "12"); bank and UPI references have a known shape.
+  .refine((v) => v.method === 'CASH' || !v.referenceNumber || Patterns.PAYMENT_REFERENCE.test(v.referenceNumber), { message: ValidationMessages.PAYMENT_REFERENCE, path: ['referenceNumber'] });
 
-export const customerUpiSubmitSchema = z.object({
-  bookingId: id.optional().nullable(),
-  invoiceId: id.optional().nullable(),
-  amcContractId: id.optional().nullable(),
-  amount: money.refine((v) => v > 0, 'Amount must be greater than 0'),
-  referenceNumber: trimmed(4, 100),
-});
+/** Multipart, so ids and the amount arrive as text. */
+export const customerUpiSubmitSchema = z
+  .object({
+    bookingId: id.optional().nullable().default(null),
+    invoiceId: id.optional().nullable().default(null),
+    amcContractId: id.optional().nullable().default(null),
+    amount: rupees.refine((v) => v > 0, 'Amount must be greater than 0'),
+    referenceNumber: paymentReference,
+  })
+  .refine((v) => !!(v.bookingId || v.invoiceId || v.amcContractId), { message: ValidationMessages.PAYMENT_TARGET, path: ['invoiceId'] });
 
 const upiAccountKey = z.coerce.number().int().min(1).max(2);
 export const paymentVerifySchema = z.object({ approve: z.boolean(), note: notes, account: upiAccountKey.optional() });
 
 /** Technician records money collected at the customer's place. */
 export const jobCollectSchema = z
-  .object({ method: z.enum(['UPI_MANUAL', 'CASH']), account: upiAccountKey.optional(), referenceNumber: optionalTrimmed(100) })
+  .object({ method: z.enum(['UPI_MANUAL', 'CASH']), account: upiAccountKey.optional(), referenceNumber: optionalPaymentReference })
   .refine((v) => v.method === 'CASH' || !!v.referenceNumber, { message: 'UPI reference number is required', path: ['referenceNumber'] });
 export const paymentRefundSchema = z.object({ amount: money.refine((v) => v > 0), reason: trimmed(3, Limits.NOTES_MAX) });
 export const paymentListQuery = listQuery.extend({
@@ -105,6 +110,15 @@ export const paymentListQuery = listQuery.extend({
   customerId: z.coerce.number().int().positive().optional(),
   from: dateOnly.optional(),
   to: dateOnly.optional(),
+});
+
+/** Customer reports cash given for an invoice (multipart, so numbers arrive as text). */
+export const cashSubmitSchema = z.object({
+  invoiceId: z.coerce.number().int().positive(),
+  amount: rupees.refine((v) => v > 0),
+  paidTo: name,
+  paidOn: pastOrToday,
+  note: optionalTrimmed(500),
 });
 
 export const razorpayOrderSchema = z.object({ invoiceId: id.optional().nullable(), bookingId: id.optional().nullable(), amcContractId: id.optional().nullable() });
@@ -172,7 +186,7 @@ export const amcCreateSchema = z
     endDate: dateOnly,
     totalVisits: z.coerce.number().int().min(1).max(52),
     visitFrequencyMonths: z.coerce.number().int().min(1).max(12),
-    contractAmount: money,
+    contractAmount: rupees,
     applyGst: z.boolean().default(true),
     terms: optionalTrimmed(10000),
   })
@@ -181,12 +195,12 @@ export const amcUpdateSchema = z.object({
   productDetails: trimmed(2, 1000).optional(),
   serviceIds: z.array(id).min(1).max(30).optional(),
   terms: optionalTrimmed(10000),
-  contractAmount: money.optional(),
+  contractAmount: rupees.optional(),
   totalVisits: z.coerce.number().int().min(1).max(52).optional(),
   visitFrequencyMonths: z.coerce.number().int().min(1).max(12).optional(),
   startDate: dateOnly.optional(),
   endDate: dateOnly.optional(),
-});
+}).refine((v) => !v.startDate || !v.endDate || v.endDate > v.startDate, { message: 'End date must be after start date', path: ['endDate'] });
 export const amcListQuery = listQuery.extend({
   status: z.enum(['DRAFT', 'PENDING_PAYMENT', 'ACTIVE', 'EXPIRING', 'EXPIRED', 'CANCELLED']).optional(),
   customerId: z.coerce.number().int().positive().optional(),

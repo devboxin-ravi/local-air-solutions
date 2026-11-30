@@ -170,6 +170,7 @@ export default function SettingsPage() {
   const setExtra = (section: string, k: string, v: unknown) => setExtraValues((s) => ({ ...s, [section]: { ...s[section], [k]: v } }));
   const hasSidePanel = !!INTEGRATION_FOR[key];
   const integrations = data?.integrations ?? {};
+  const saveButton = editable && <Button loading={save.isPending || saveBatch.isPending} onClick={onSave}><Save /> Save changes</Button>;
 
   return (
     <>
@@ -177,7 +178,7 @@ export default function SettingsPage() {
         title={section.title}
         description={section.description}
         breadcrumbs={[{ label: 'Settings', to: ROUTES.SETTINGS_HOME }, { label: section.title }]}
-        actions={editable && <Button loading={save.isPending || saveBatch.isPending} onClick={onSave}><Save /> Save changes</Button>}
+        actions={saveButton}
       />
       <div className={cn('grid gap-6', hasSidePanel && 'xl:grid-cols-[minmax(0,1fr)_340px]')}>
         <div className="min-w-0 space-y-6">
@@ -315,6 +316,10 @@ export default function SettingsPage() {
               </div>
             </SectionCard>
           ))}
+          {/* Long forms: keep Save in view while scrolling. */}
+          {saveButton && (
+            <div className="sticky bottom-0 z-10 flex justify-end rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">{saveButton}</div>
+          )}
         </div>
         {INTEGRATION_FOR[key] && (
           <SectionCard title="Integrations" description="Configure each service here. Passwords and keys are encrypted on the server — never shown in the browser or apps.">

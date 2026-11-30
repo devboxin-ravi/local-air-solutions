@@ -10,13 +10,14 @@ import '../../../core/config/app_router.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../auth/presentation/auth_provider.dart';
 import '../data/push_repository.dart';
+import 'notification_routes.dart';
 import 'notifications_screen.dart';
 
 final pushMessagingProvider = Provider<PushMessaging>((_) => PushMessaging());
 final deviceTokenRepositoryProvider = Provider<DeviceTokenRepository>((_) => DeviceTokenRepository());
 
 /// Watched once from the app root. Registers the FCM token on sign-in (and when Firebase rotates it),
-/// refreshes the in-app list when a message arrives, and opens Notifications when one is tapped.
+/// refreshes the in-app list when a message arrives, and opens its page when one is tapped.
 final pushRegistrationProvider = Provider<PushRegistration>((ref) {
   final push = PushRegistration(ref);
   ref.listen<int?>(sessionUserIdProvider, (_, userId) => userId == null ? push._signedOut() : push._signedIn(), fireImmediately: true);
@@ -53,9 +54,18 @@ class PushRegistration {
         _server.register(t).catchError((Object e) => debugPrint('Token refresh failed: $e'));
       }))
       ..add(_messaging.onForegroundMessage.listen((_) => _ref.invalidate(notificationsProvider)))
-      ..add(_messaging.onOpened.listen((_) {
+      ..add(_messaging.onOpened.listen((m) {
         _ref.invalidate(notificationsProvider);
-        _ref.read(routerProvider).push(AppRoutes.notifications);
+        final isTechnician = _ref.read(authControllerProvider).user?.isTechnician ?? false;
+        final route = notificationRoute(
+          isTechnician: isTechnician,
+          event: '${m.data[NotificationKeys.event] ?? ''}',
+          targetType: m.data[NotificationKeys.targetType] as String?,
+          targetId: int.tryParse('${m.data[NotificationKeys.targetId] ?? ''}'),
+        );
+        final router = _ref.read(routerProvider);
+        if (route == AppRoutes.amc) return router.go(AppRoutes.amc);
+        router.push(route ?? (isTechnician ? AppRoutes.techNotifications : AppRoutes.notifications));
       }));
   }
 

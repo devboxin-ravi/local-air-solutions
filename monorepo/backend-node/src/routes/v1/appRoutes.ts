@@ -14,7 +14,7 @@ import { UploadRules } from '../../constants';
 import { idParams, listQuery, name, optionalEmail, optionalMobile } from '../../validations/common';
 import { addressInput } from '../../validations/auth';
 import { bookingCancelSchema, bookingCreateSchema, bookingListQuery, noteSchema, techCompleteSchema, techJobsQuery, techRespondSchema, techStatusSchema, techExtraWorkSchema, techFindingSchema, techItemParams } from '../../validations/operations';
-import { amcListQuery, invoiceListQuery, jobCollectSchema, ledgerQuery, paymentListQuery, razorpayOrderSchema, razorpayVerifySchema, reminderListQuery } from '../../validations/finance';
+import { amcListQuery, cashSubmitSchema, customerUpiSubmitSchema, invoiceListQuery, jobCollectSchema, ledgerQuery, paymentListQuery, razorpayOrderSchema, razorpayVerifySchema, reminderListQuery } from '../../validations/finance';
 import * as eng from '../../controllers/engagementController';
 
 // ─── Customer ───
@@ -39,7 +39,8 @@ c.get('/invoices', validate({ query: invoiceListQuery }), fin.listInvoices);
 c.get('/invoices/:id', validate({ params: idParams }), fin.getInvoice);
 c.get('/invoices/:id/pdf', validate({ params: idParams }), fin.invoicePdf);
 c.get('/payments', validate({ query: paymentListQuery }), fin.listPayments);
-c.post('/payments/upi', uploadFiles('payments', 'proof', UploadRules.IMAGE_MIME_TYPES, 1), fin.submitUpiPayment);
+c.post('/payments/upi', uploadFiles('payments', 'proof', UploadRules.IMAGE_MIME_TYPES, 1), validate({ body: customerUpiSubmitSchema }), fin.submitUpiPayment);
+c.post('/payments/cash', uploadFiles('payments', 'proof', UploadRules.IMAGE_MIME_TYPES, 1), validate({ body: cashSubmitSchema }), fin.submitCashPayment);
 c.post('/payments/razorpay/order', validate({ body: razorpayOrderSchema }), fin.createRazorpayOrder);
 c.post('/payments/razorpay/verify', validate({ body: razorpayVerifySchema }), fin.verifyRazorpay);
 c.get('/ledger', validate({ query: ledgerQuery }), me.myLedger);

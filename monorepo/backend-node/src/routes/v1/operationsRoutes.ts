@@ -36,6 +36,7 @@ import {
   staffListQuery,
   staffSchema,
   staffUpdateSchema,
+  trackingQuery,
 } from '../../validations/operations';
 import { ledgerQuery, roleSchema, roleUpdateSchema } from '../../validations/finance';
 import { mobile } from '../../validations/common';
@@ -95,6 +96,7 @@ r.post('/bookings/:id/attachments', authenticate, admin, requirePermission(perm(
 
 // ─── Assignments ───
 r.get('/assignments', authenticate, admin, requirePermission(perm('assignments', 'view')), validate({ query: assignmentListQuery }), ops.listAssignments);
+r.get('/assignments/tracking', authenticate, admin, requirePermission(perm('assignments', 'view')), validate({ query: trackingQuery }), ops.jobTracking);
 r.get('/assignments/availability', authenticate, admin, requirePermission(perm('assignments', 'view')), validate({ query: availabilityQuery }), ops.technicianAvailability);
 r.get('/bookings/:id/suggestions', authenticate, admin, requirePermission(perm('assignments', 'assign')), validate({ params: idParams }), ops.suggestTechnicians);
 r.post('/bookings/:id/assign', authenticate, admin, requirePermission(perm('assignments', 'assign')), validate({ params: idParams, body: assignSchema }), ops.assignTechnician);

@@ -8,7 +8,8 @@ import { Db, prisma } from './db';
 export const invoiceInclude = {
   customer: { select: { id: true, fullName: true, mobile: true, countryCode: true, email: true, customerCode: true } },
   branch: { select: { id: true, name: true } },
-  booking: { select: { id: true, bookingNumber: true, amcVisit: { select: { visitNumber: true, amcContractId: true } }, assignments: { where: { isCurrent: true }, select: { staff: { select: { user: { select: { name: true } } } } } } } },
+  // `payments` here: taken on the job before this bill existed and still waiting for verification.
+  booking: { select: { id: true, bookingNumber: true, payments: { where: { status: 'PENDING_VERIFICATION', invoiceId: null }, select: { id: true, amount: true, method: true, status: true, receivedAt: true } }, amcVisit: { select: { visitNumber: true, amcContractId: true } }, assignments: { where: { isCurrent: true }, select: { staff: { select: { user: { select: { name: true } } } } } } } },
   amcContract: { select: { id: true, amcNumber: true } },
   items: true,
   payments: { orderBy: { createdAt: 'desc' }, select: { id: true, paymentNumber: true, amount: true, method: true, status: true, referenceNumber: true, receivedAt: true, receivingAccount: true, receivedBy: true } },
@@ -35,7 +36,8 @@ export class FinanceRepository {
         include: {
           customer: { select: { id: true, fullName: true, mobile: true, customerCode: true } },
           branch: { select: { id: true, name: true } },
-          booking: { select: { id: true, bookingNumber: true } },
+          booking: { select: { id: true, bookingNumber: true, payments: { where: { status: 'PENDING_VERIFICATION', invoiceId: null }, select: { id: true, amount: true, method: true, status: true, receivedAt: true } } } },
+          payments: { where: { status: 'PENDING_VERIFICATION' }, select: { id: true, amount: true, method: true, status: true, receivedAt: true } },
         },
       }),
       db.invoice.count({ where }),
@@ -234,6 +236,22 @@ export class FinanceRepository {
 
   sumPendingForBooking(bookingId: number, db: Db = prisma) {
     return db.payment.aggregate({ where: { bookingId, status: 'PENDING_VERIFICATION' }, _sum: { amount: true } });
+  }
+
+  /** Unverified money for an invoice, including what was taken on its job before the bill existed. */
+  sumPendingForInvoice(invoice: { id: number; bookingId: number | null }, db: Db = prisma) {
+    return db.payment.aggregate({
+      where: { status: 'PENDING_VERIFICATION', OR: [{ invoiceId: invoice.id }, ...(invoice.bookingId ? [{ bookingId: invoice.bookingId, invoiceId: null }] : [])] },
+      _sum: { amount: true },
+    });
+  }
+
+  listPaymentsForBooking(bookingId: number, db: Db = prisma) {
+    return db.payment.findMany({
+      where: { bookingId },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, paymentNumber: true, method: true, amount: true, status: true, verificationNote: true },
+    });
   }
 
   /** Contract and its visits, for the AMC usage printed on invoices. */

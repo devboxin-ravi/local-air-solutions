@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Limits, Patterns, ValidationMessages } from '../constants';
-import { boolish, description, gstRate, id, listQuery, money, optionalTrimmed, trimmed } from './common';
+import { boolish, description, gstRate, id, listQuery, rupees, optionalTrimmed, trimmed } from './common';
 
 export const categorySchema = z.object({
   name: trimmed(Limits.NAME_MIN, Limits.NAME_MAX),
@@ -20,7 +20,7 @@ export const serviceSchema = z
     imageUrl: optionalTrimmed(500),
     durationMinutes: z.coerce.number().int().min(10).max(24 * 60).default(60),
     pricingType: z.enum(['FIXED', 'STARTING', 'QUOTATION', 'FREE']),
-    basePrice: money.default(0),
+    basePrice: rupees.default(0),
     gstApplicable: z.boolean().default(true),
     gstRate: gstRate.default(18),
     reminderEligible: z.boolean().default(false),
@@ -44,7 +44,7 @@ export const serviceUpdateSchema = z.object({
   imageUrl: optionalTrimmed(500),
   durationMinutes: z.coerce.number().int().min(10).max(24 * 60).optional(),
   pricingType: z.enum(['FIXED', 'STARTING', 'QUOTATION', 'FREE']).optional(),
-  basePrice: money.optional(),
+  basePrice: rupees.optional(),
   gstApplicable: z.boolean().optional(),
   gstRate: gstRate.optional(),
   reminderEligible: z.boolean().optional(),
@@ -65,7 +65,7 @@ export const serviceListQuery = listQuery.extend({
 
 export const pricingSchema = z.object({
   branchId: id.optional().nullable(),
-  price: money,
+  price: rupees,
 });
 
 export const reorderSchema = z.object({ ids: z.array(id).min(1).max(500) });

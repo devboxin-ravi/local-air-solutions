@@ -20,6 +20,9 @@ export const Limits = {
   GST_RATE_MAX: 28,
 } as const;
 
+/** India is ahead of UTC, so today's date there may start this much after "now" in UTC. */
+export const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
 export const Patterns = {
   /** Indian mobile: 10 digits starting 6-9. Country code is stored separately. */
   INDIAN_MOBILE: /^[6-9]\d{9}$/,
@@ -35,6 +38,10 @@ export const Patterns = {
   GST_STATE_CODE: /^\d{2}$/,
   SAC_CODE: /^\d{4,8}$/,
   UPI_ID: /^[\w.-]{2,256}@[a-zA-Z]{2,64}$/,
+  /** UTR / transaction number: no spaces, 6-35 characters. */
+  PAYMENT_REFERENCE: /^[A-Za-z0-9][A-Za-z0-9/_-]{5,34}$/,
+  /** Names may hold digits and punctuation, but not only those. */
+  HAS_LETTER: /\p{L}/u,
 } as const;
 
 export const ValidationMessages = {
@@ -49,5 +56,11 @@ export const ValidationMessages = {
   GST_STATE_CODE: 'Use the 2-digit GST state code',
   SAC_CODE: 'SAC code is 4 to 8 digits',
   UPI_ID: 'Enter a valid UPI ID, e.g. name@bank',
+  PAYMENT_REFERENCE: 'Reference is 6-35 letters or numbers, without spaces',
+  NAME_LETTERS: 'Enter a name, not only numbers or symbols',
+  DATE: 'Enter a valid date',
+  WHOLE_RUPEES: 'Enter whole rupees, without paise',
+  DATE_NOT_FUTURE: 'The date cannot be in the future',
+  PAYMENT_TARGET: 'Choose what this payment is for',
   GST_RATE: 'Choose 0, 5, 12, 18 or 28%',
 } as const;

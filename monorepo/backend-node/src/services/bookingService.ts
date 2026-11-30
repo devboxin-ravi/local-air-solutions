@@ -384,7 +384,8 @@ export class BookingService {
       technician: tech
         ? { name: tech.staff.user.name, phone: general.showTechnicianPhoneToCustomer ? tech.staff.user.mobile : null }
         : null,
-      invoices: b.invoices,
+      // A draft is still being checked by the office and cannot be opened by the customer.
+      invoices: b.invoices.filter((i) => i.status !== 'DRAFT'),
       payments: b.payments,
       attachments: b.attachments.filter((a) => a.kind !== 'PAYMENT_PROOF'),
     };

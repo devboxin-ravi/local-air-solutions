@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -213,27 +214,13 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     await _run(() => _actions.uploadPhotos(job.id, kind, files.map((f) => f.path).toList()), success: 'Photos uploaded');
   }
 
-  Future<String?> _textDialog(String title, String label, {bool required = true}) async {
-    final c = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(title),
-        content: TextField(controller: c, autofocus: true, minLines: 2, maxLines: 5, maxLength: Limits.notesMax, decoration: InputDecoration(labelText: label)),
-        actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Save'))],
-      ),
-    );
-    if (ok != true || (required && c.text.trim().isEmpty)) return null;
-    return c.text.trim();
-  }
-
   Future<void> _addNote(Job job) async {
-    final note = await _textDialog('Add service note', 'Work done, parts used, observations');
+    final note = await showTextDialog(context, title: 'Add service note', label: 'Work done, parts used, observations');
     if (note != null) await _run(() => _actions.addNote(job.id, note), success: 'Note saved');
   }
 
   Future<void> _reject(Job job) async {
-    final reason = await _textDialog('Reject job?', 'Reason');
+    final reason = await showTextDialog(context, title: 'Reject job?', label: 'Reason', confirm: 'Reject job', destructive: true);
     if (reason != null) {
       await _run(() => _actions.respond(job.id, false, reason: reason), success: 'Job rejected');
       if (mounted) await Navigator.of(context).maybePop();
@@ -244,23 +231,30 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     final performed = {for (final i in job.items) i.id: true};
     final note = TextEditingController();
     final otp = TextEditingController();
+    final form = GlobalKey<FormState>();
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       builder: (c) => StatefulBuilder(
         builder: (c, setSheet) => Padding(
           padding: EdgeInsets.fromLTRB(Space.page, 0, Space.page, MediaQuery.viewInsetsOf(c).bottom + Space.page),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child: Form(key: form, autovalidateMode: AutovalidateMode.onUserInteractionIfError, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('Complete job', style: Theme.of(c).textTheme.titleLarge),
             const SizedBox(height: Space.md),
             if (job.items.isNotEmpty) Text('Work performed', style: Theme.of(c).textTheme.titleSmall),
             ...job.items.map((i) => CheckboxListTile(contentPadding: EdgeInsets.zero, value: performed[i.id], onChanged: (v) => setSheet(() => performed[i.id] = v ?? false), title: Text('${i.name} × ${i.quantity}'))),
-            TextField(controller: note, minLines: 2, maxLines: 4, maxLength: Limits.notesMax, decoration: const InputDecoration(labelText: 'Completion note')),
+            TextFormField(controller: note, minLines: 2, maxLines: 4, maxLength: Limits.notesMax, decoration: const InputDecoration(labelText: 'Completion note')),
             const SizedBox(height: Space.sm),
-            TextField(controller: otp, keyboardType: TextInputType.number, maxLength: Limits.otpLength, decoration: const InputDecoration(labelText: 'Customer confirmation code (if asked)', counterText: '')),
+            TextFormField(controller: otp, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], maxLength: Limits.otpLength, decoration: const InputDecoration(labelText: 'Customer confirmation code (if asked)', counterText: ''), validator: Validators.optionalOtp),
             const SizedBox(height: Space.md),
-            PrimaryButton(label: 'Mark as completed', color: AppColors.greenDark, onPressed: () => Navigator.pop(c, true)),
-          ]),
+            PrimaryButton(
+              label: 'Mark as completed',
+              color: AppColors.greenDark,
+              onPressed: () {
+                if (form.currentState!.validate()) Navigator.pop(c, true);
+              },
+            ),
+          ])),
         ),
       ),
     );

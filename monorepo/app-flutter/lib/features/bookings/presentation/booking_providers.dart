@@ -10,6 +10,7 @@ import '../../catalog/domain/catalog_entities.dart';
 import '../data/booking_repository.dart';
 import '../domain/booking_entities.dart';
 import '../../auth/presentation/auth_provider.dart';
+import '../../finance/presentation/finance_providers.dart';
 
 final bookingRepositoryProvider = Provider<BookingRepository>((_) => BookingRepository());
 
@@ -17,12 +18,17 @@ final bookingRepositoryProvider = Provider<BookingRepository>((_) => BookingRepo
 final myBookingsProvider = FutureProvider.family<List<BookingSummary>, String>((ref, tab) async {
   ref.watch(sessionUserIdProvider);
   final status = tab == 'upcoming' ? BookingStatus.upcoming.join(',') : [BookingStatus.completed, BookingStatus.cancelled, BookingStatus.rejected].join(',');
-  return (await ref.read(bookingRepositoryProvider).myBookings(status: status)).items;
+  final list = (await ref.read(bookingRepositoryProvider).myBookings(status: status)).items;
+  refreshWhilePaymentOpen(ref, open: list.any((b) => b.paymentStatus == PaymentState.pendingVerification));
+  return list;
 });
 
-final bookingDetailProvider = FutureProvider.family<BookingDetail, int>((ref, id) {
+final bookingDetailProvider = FutureProvider.autoDispose.family<BookingDetail, int>((ref, id) async {
   ref.watch(sessionUserIdProvider);
-  return ref.read(bookingRepositoryProvider).detail(id);
+  final booking = await ref.read(bookingRepositoryProvider).detail(id);
+  final state = booking.paymentState;
+  refreshWhilePaymentOpen(ref, open: state == PaymentState.pendingVerification || (booking.invoices.isNotEmpty && state != PaymentState.paid));
+  return booking;
 });
 
 class BookingFlowState {

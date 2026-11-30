@@ -6,7 +6,7 @@
 - Envelope: success `{ "success": true, "data": …, "meta"?: { page, pageSize, total, totalPages } }`; error `{ "success": false, "error": { "code", "message", "details"? } }`.
 - Validation errors: `422` with field `details`. Permission: `403`. Branch violations: `403 BRANCH_FORBIDDEN`.
 - Lists: `page`, `pageSize` (≤100), `search`, `sortBy`, `sortOrder`, `branchId` + module filters.
-- Idempotency: `Idempotency-Key` header on `POST /payments` and `POST /me/payments/upi`.
+- Idempotency: `Idempotency-Key` header on `POST /payments`, `POST /me/payments/upi` and `POST /me/payments/cash`.
 
 ## Endpoint groups
 
@@ -25,7 +25,7 @@
 | AMC | `/amc` CRUD, `/:id/invoice`, `/:id/activate`, `/:id/cancel`, `/amc/visits`, `/amc/visits/:id/book` |
 | Engagement | `/reminders` (+ `/summary`), `/notifications` (+ `/read`), `/settings`, `/settings/:key`, `/notification-templates`, `/audit-logs`, `/share/whatsapp?type&id` |
 | Reports | `/dashboard`, `/search?q=`, `/reports/:key?format=json|csv|xlsx|pdf` (bookings, revenue, services, staff, branches, customers, gst, payments, amc) |
-| Customer app | `/me/home`, `/me/profile`, `/me/addresses`, `/me/bookings` (+ track, cancel, attachments), `/me/invoices`, `/me/payments`, `/me/payments/upi`, `/me/payments/razorpay/order|verify`, `/me/amc`, `/me/reminders`, `/me/ledger` |
+| Customer app | `/me/home`, `/me/profile`, `/me/addresses`, `/me/bookings` (+ track, cancel, attachments), `/me/invoices`, `/me/payments`, `/me/payments/upi`, `/me/payments/cash`, `/me/payments/razorpay/order|verify`, `/me/amc`, `/me/reminders`, `/me/ledger` |
 | Technician app | `/technician/dashboard`, `/technician/jobs?scope=today|upcoming|active|history`, `/technician/jobs/:id` (+ `/respond`, `/status`, `/complete`, `/notes`, `/photos`) |
 
 ## Booking status machine

@@ -7,6 +7,7 @@ import '../data/job_repository.dart';
 import '../domain/job_entities.dart';
 import '../domain/job_payment.dart';
 import '../../auth/presentation/auth_provider.dart';
+import '../../finance/presentation/finance_providers.dart';
 
 final jobRepositoryProvider = Provider<JobRepository>((_) => JobRepository());
 final techDashboardProvider = FutureProvider<TechDashboard>((ref) {
@@ -22,11 +23,13 @@ final jobProvider = FutureProvider.family<Job, int>((ref, id) {
   return ref.read(jobRepositoryProvider).job(id);
 });
 
-final jobPaymentProvider = FutureProvider.autoDispose.family<JobPayment, int>((ref, id) {
+final jobPaymentProvider = FutureProvider.autoDispose.family<JobPayment, int>((ref, id) async {
   ref.watch(sessionUserIdProvider);
   // Re-read whenever the job itself changes (e.g. work started or completed).
   ref.watch(jobProvider(id));
-  return ref.read(jobRepositoryProvider).payment(id);
+  final payment = await ref.read(jobRepositoryProvider).payment(id);
+  refreshWhilePaymentOpen(ref, open: payment.pendingVerification > 0);
+  return payment;
 });
 
 final extraServicesProvider = FutureProvider.autoDispose.family<List<ExtraService>, int?>((ref, branchId) => ref.read(jobRepositoryProvider).extraServices(branchId));
@@ -40,6 +43,7 @@ class JobActions {
 
   void _refresh(int id) {
     _ref.invalidate(jobProvider(id));
+    _ref.invalidate(jobPaymentProvider(id));
     _ref.invalidate(techJobsProvider);
     _ref.invalidate(techDashboardProvider);
   }

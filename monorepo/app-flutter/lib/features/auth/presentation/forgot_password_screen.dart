@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -62,15 +63,16 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         appBar: AppBar(title: const Text('Reset password')),
         body: Form(
           key: _form,
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
           child: ListView(padding: const EdgeInsets.all(Space.page), children: [
             Text(_sent ? 'Enter the code and choose a new password.' : 'We’ll send a verification code to your registered email.', style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: AppColors.slate)),
             const SizedBox(height: Space.xl),
-            TextFormField(controller: _id, enabled: !_sent, decoration: const InputDecoration(labelText: 'Mobile number or email'), validator: Validators.identifier),
+            TextFormField(controller: _id, enabled: !_sent, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Mobile number or email *'), validator: Validators.identifier),
             if (_sent) ...[
               const SizedBox(height: Space.lg),
-              TextFormField(controller: _code, keyboardType: TextInputType.number, maxLength: Limits.otpLength, decoration: const InputDecoration(labelText: 'Verification code', counterText: ''), validator: (v) => v?.length == Limits.otpLength ? null : 'Enter the 6-digit code'),
+              TextFormField(controller: _code, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], maxLength: Limits.otpLength, decoration: const InputDecoration(labelText: 'Verification code *', counterText: ''), validator: Validators.otp),
               const SizedBox(height: Space.lg),
-              TextFormField(controller: _pw, obscureText: true, decoration: const InputDecoration(labelText: 'New password', helperText: Messages.password), validator: Validators.password),
+              TextFormField(controller: _pw, obscureText: true, decoration: const InputDecoration(labelText: 'New password *', helperText: Messages.password), validator: Validators.password),
             ],
             const SizedBox(height: Space.xxl),
             PrimaryButton(label: _sent ? 'Update password' : 'Send code', loading: _loading, onPressed: _go),

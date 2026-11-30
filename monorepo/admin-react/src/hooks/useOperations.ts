@@ -72,5 +72,9 @@ export function useSlotActions() {
 export const useAssignmentList = (params: QueryParams, enabled = true) =>
   useQuery({ queryKey: ['assignments', params], queryFn: () => assignmentService.list(params), placeholderData: keepPreviousData, enabled, ...LIVE });
 
+/** Live jobs: re-read every few seconds so admin sees each step as the technician taps it. */
+export const useJobTracking = (params: QueryParams) =>
+  useQuery({ queryKey: ['assignments', 'tracking', params], queryFn: () => assignmentService.tracking(params), placeholderData: keepPreviousData, refetchInterval: QUERY.TRACKING_REFRESH_MS, refetchOnWindowFocus: true });
+
 export const useTechAvailability = (params: { date: string; branchId?: number }) =>
   useQuery({ queryKey: ['assignments', 'availability', params], queryFn: () => assignmentService.availability(params), placeholderData: keepPreviousData });

@@ -52,6 +52,16 @@ JobPayment jobPaymentFromJson(Map<String, dynamic> j) => JobPayment(
       upiEnabled: j['upiEnabled'] == true,
       cashEnabled: j['cashEnabled'] == true,
       defaultAccount: (j['defaultAccount'] as num?)?.toInt(),
+      entries: ((j['payments'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map((e) => JobPaymentEntry(
+                number: e['paymentNumber'] as String,
+                method: e['method'] as String,
+                amount: (e['amount'] as num).toDouble(),
+                status: e['status'] as String,
+                rejectionReason: e['rejectionReason'] as String?,
+              ))
+          .toList(),
       accounts: ((j['accounts'] as List?) ?? const [])
           .map((e) => UpiAccount(key: ((e as Map)['key'] as num).toInt(), label: e['label'] as String, upiId: e['upiId'] as String, payeeName: e['payeeName'] as String? ?? ''))
           .toList(),

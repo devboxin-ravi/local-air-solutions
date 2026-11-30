@@ -1,14 +1,14 @@
 /**
  * Invoice form, two uses:
  * - Manual invoice: customer, branch, free-form lines, GST options and live totals.
- * - For Invoice bill (/finance/for-invoice/:id): a completed job's bill to check, edit (e.g. remove GST)
+ * - For Invoice bill (/assignments/for-invoice/:id): a completed job's bill to check, edit (e.g. remove GST)
  *   and approve into an invoice, or remove.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { CheckCircle2, Plus, Save, Trash2 } from 'lucide-react';
-import { useDraftInvoice, useDraftInvoiceActions, useInvoiceActions, useInvoicePreview } from '@/hooks/useFinance';
+import { useDraftInvoice, useDraftInvoiceActions, useFormerDraft, useInvoiceActions, useInvoicePreview } from '@/hooks/useFinance';
 import { useCustomerSearch } from '@/hooks/usePeople';
 import { useBranches, useServiceLookup } from '@/hooks/useApi';
 import { stockInvoiceLine, useStockLookup } from '@/hooks/useStock';
@@ -60,6 +60,7 @@ export default function InvoiceFormPage() {
   const navigate = useNavigate();
   const { can } = useAuth();
   const draft = useDraftInvoice(draftId);
+  const formerDraft = useFormerDraft(draftId, draft.error);
   const draftActions = useDraftInvoiceActions();
   const canEdit = !isDraft || can('forInvoice.edit');
   const [search, setSearch] = useState('');
@@ -122,6 +123,9 @@ export default function InvoiceFormPage() {
       customerId: isDraft ? draft.data?.customerId : customer?.id,
       branchId: branchId === '' ? undefined : branchId,
       lines,
+      discount: opts.discount,
+      isFreeService: opts.isFreeService,
+      notes: opts.notes,
     });
 
   const submit = () => {
@@ -151,12 +155,14 @@ export default function InvoiceFormPage() {
       setConfirm(null);
       return;
     }
-    draftActions.approve.mutate(draftId, { onSuccess: (inv) => navigate(ROUTES.INVOICE_DETAIL(inv.id)) });
+    // `replace`: Back must not return to a bill that is no longer a draft.
+    draftActions.approve.mutate(draftId, { onSuccess: (inv) => navigate(ROUTES.INVOICE_DETAIL(inv.id), { replace: true }) });
   };
 
   const lineError = (i: number, field: string) => errors[`lines.${i}.${field}`];
 
-  if (isDraft && draft.isLoading) return <LoadingBlock rows={8} />;
+  if (formerDraft.isGone && !formerDraft.loading) return <Navigate to={formerDraft.invoiceId ? ROUTES.INVOICE_DETAIL(formerDraft.invoiceId) : ROUTES.FOR_INVOICE} replace />;
+  if (isDraft && (draft.isLoading || formerDraft.loading)) return <LoadingBlock rows={8} />;
   if (isDraft && (draft.error || !draft.data)) return <ErrorState message={(draft.error as Error)?.message} onRetry={() => draft.refetch()} />;
   const bill = draft.data;
 
@@ -165,7 +171,7 @@ export default function InvoiceFormPage() {
       <PageHeader onBack={goBack}
         title={bill ? `${FOR_INVOICE.TITLE} · ${bill.invoiceNumber}` : 'Manual Invoice'}
         description={bill ? `${bill.booking?.bookingNumber ?? ''} · ${bill.customer.fullName}. ${FOR_INVOICE.EDIT_HINT}` : 'For walk-in jobs, spare parts or adjustments not linked to a booking.'}
-        breadcrumbs={[{ label: 'Accounts', to: ROUTES.INVOICES }, bill ? { label: FOR_INVOICE.TITLE, to: ROUTES.FOR_INVOICE } : { label: 'Manual Invoice' }, ...(bill ? [{ label: bill.invoiceNumber }] : [])]}
+        breadcrumbs={[bill ? { label: 'Assignments', to: ROUTES.ASSIGNMENTS } : { label: 'Accounts', to: ROUTES.INVOICES }, bill ? { label: FOR_INVOICE.TITLE, to: ROUTES.FOR_INVOICE } : { label: 'Manual Invoice' }, ...(bill ? [{ label: bill.invoiceNumber }] : [])]}
       />
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <fieldset disabled={!canEdit} className="min-w-0">
@@ -289,9 +295,9 @@ export default function InvoiceFormPage() {
                     <Field label="Rate (₹)" required error={lineError(i, 'rate')}>
                       <Input
                         type="number"
-                        inputMode="decimal"
+                        inputMode="numeric"
                         min={0}
-                        step="0.01"
+                        step="1"
                         value={l.rate} placeholder={PLACEHOLDERS.AMOUNT}
                         onChange={(e) =>
                           update(l.key, {
@@ -324,7 +330,15 @@ export default function InvoiceFormPage() {
               </div>
             </FormSection>
             <FormSection step={3} title="Options" description="GST, discount and notes printed on the invoice.">
-              <InvoiceOptions value={opts} onChange={setOpts} />
+              <InvoiceOptions
+                value={opts}
+                errors={errors}
+                onChange={(next) => {
+                  setOpts(next);
+                  clear('discount');
+                  clear('notes');
+                }}
+              />
             </FormSection>
           </FormCard>
         </fieldset>
@@ -382,7 +396,7 @@ export default function InvoiceFormPage() {
             destructive
             requireReason
             loading={draftActions.discard.isPending}
-            onConfirm={(reason) => draftId && draftActions.discard.mutate({ id: draftId, reason }, { onSuccess: () => navigate(ROUTES.FOR_INVOICE) })}
+            onConfirm={(reason) => draftId && draftActions.discard.mutate({ id: draftId, reason }, { onSuccess: () => navigate(ROUTES.FOR_INVOICE, { replace: true }) })}
           />
         </>
       )}

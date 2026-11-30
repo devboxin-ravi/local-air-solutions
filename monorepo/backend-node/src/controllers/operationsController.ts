@@ -75,6 +75,9 @@ export const bookingTracking = asyncHandler(async (req, res) => {
 export const listAssignments = asyncHandler(async (req, res) => {
   sendPage(res, await services().assignments.list(actorOf(req), req.query as never));
 });
+export const jobTracking = asyncHandler(async (req, res) => {
+  sendPage(res, await services().assignments.tracking(actorOf(req), req.query as never));
+});
 export const suggestTechnicians = asyncHandler(async (req, res) => {
   sendOk(res, await services().assignments.suggest(actorOf(req), idParam(req)));
 });

@@ -1,5 +1,5 @@
 /**
- * Assignments list in three modes: all, live job tracking, completed jobs.
+ * Assignments list in two modes: all and completed jobs. Live jobs are in JobTrackingPage.
  */
 
 import { useNavigate } from 'react-router-dom';
@@ -13,25 +13,11 @@ import { PageHeader, StatusBadge } from '@/components/common';
 import { DataTable, type Column } from '@/components/DataTable';
 import { DateRange, FilterBar, SearchInput, SelectFilter } from '@/components/Filters';
 
-type Mode = 'all' | 'tracking' | 'completed';
+type Mode = 'all' | 'completed';
 
 const TITLES: Record<Mode, { title: string; description: string }> = {
   all: { title: 'All Assignments', description: 'Every technician assignment, including reassignments and rejections.' },
-  tracking: { title: 'Job Tracking', description: 'Live jobs in the field — assigned, accepted, on the way, arrived and in progress.' },
   completed: { title: 'Completed Jobs', description: 'Jobs completed by technicians.' },
-};
-
-const TRACK_STEPS = ['ASSIGNED', 'ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS', 'COMPLETED'];
-
-const Progress = ({ status }: { status: string }) => {
-  const idx = TRACK_STEPS.indexOf(status);
-  return (
-    <div className="flex items-center gap-1" aria-label={`Progress: ${humanize(status)}`}>
-      {TRACK_STEPS.map((s, i) => (
-        <span key={s} title={humanize(s)} className={`h-1.5 w-6 rounded-full ${i <= idx ? (status === 'COMPLETED' ? 'bg-brand-green-500' : 'bg-brand-blue') : 'bg-slate-200'}`} />
-      ))}
-    </div>
-  );
 };
 
 export default function AssignmentsPage({ mode }: { mode: Mode }) {
@@ -40,8 +26,7 @@ export default function AssignmentsPage({ mode }: { mode: Mode }) {
   // Technicians of the branch selected in the header (all branches when none is selected).
   const { data: techs } = useTechnicians(list.query.branchId as number | undefined);
   const isBookingMode = mode !== 'all';
-  const bookingStatus = mode === 'tracking' ? 'ASSIGNED,ACCEPTED,ON_THE_WAY,ARRIVED,IN_PROGRESS' : 'COMPLETED';
-  const bookings = useBookingList({ ...list.query, status: bookingStatus, dateField: 'scheduledDate', sortBy: mode === 'tracking' ? 'scheduledDate' : 'createdAt', sortOrder: mode === 'tracking' ? 'asc' : 'desc' }, isBookingMode);
+  const bookings = useBookingList({ ...list.query, status: 'COMPLETED', dateField: 'scheduledDate', sortBy: 'createdAt', sortOrder: 'desc' }, isBookingMode);
   const assignments = useAssignmentList(list.query, !isBookingMode);
 
   const bookingCols: Column<Booking>[] = [
@@ -49,9 +34,8 @@ export default function AssignmentsPage({ mode }: { mode: Mode }) {
     { key: 'customer', header: 'Customer', cell: (b) => <div><p className="font-medium">{b.customer.fullName}</p><p className="text-xs text-muted-foreground">{b.addressSnapshot.city} · {b.addressSnapshot.pincode}</p></div> },
     { key: 'tech', header: 'Technician', cell: (b) => b.assignments[0]?.staff.user.name ?? '—' },
     { key: 'when', header: 'Scheduled', cell: (b) => `${formatDate(b.scheduledDate)} ${b.scheduledTime ?? ''}` },
-    { key: 'progress', header: 'Progress', cell: (b) => <Progress status={b.status} /> },
     { key: 'status', header: 'Status', cell: (b) => <StatusBadge status={b.status} /> },
-    ...(mode === 'completed' ? [{ key: 'completedAt', header: 'Completed', cell: (b: Booking) => formatDateTime(b.completedAt) }] : []),
+    { key: 'completedAt', header: 'Completed', cell: (b) => formatDateTime(b.completedAt) },
   ];
 
   const assignmentCols: Column<Assignment>[] = [
@@ -76,7 +60,7 @@ export default function AssignmentsPage({ mode }: { mode: Mode }) {
     <>
       <PageHeader title={TITLES[mode].title} description={TITLES[mode].description} breadcrumbs={[{ label: 'Assignments', to: ROUTES.ASSIGNMENTS }, { label: TITLES[mode].title }]} />
       {isBookingMode ? (
-        <DataTable columns={bookingCols} rows={bookings.data?.items} rowKey={(b) => b.id} loading={bookings.isLoading} error={bookings.error ? (bookings.error as Error).message : null} onRetry={bookings.refetch} meta={bookings.data?.meta} onPageChange={list.setPage} onPageSizeChange={list.setPageSize} onRowClick={(b) => navigate(ROUTES.BOOKING_DETAIL(b.id))} toolbar={toolbar} emptyTitle={mode === 'tracking' ? 'No jobs in the field right now' : 'No completed jobs'} />
+        <DataTable columns={bookingCols} rows={bookings.data?.items} rowKey={(b) => b.id} loading={bookings.isLoading} error={bookings.error ? (bookings.error as Error).message : null} onRetry={bookings.refetch} meta={bookings.data?.meta} onPageChange={list.setPage} onPageSizeChange={list.setPageSize} onRowClick={(b) => navigate(ROUTES.BOOKING_DETAIL(b.id))} toolbar={toolbar} emptyTitle="No completed jobs" />
       ) : (
         <DataTable columns={assignmentCols} rows={assignments.data?.items} rowKey={(a) => a.id} loading={assignments.isLoading} error={assignments.error ? (assignments.error as Error).message : null} onRetry={assignments.refetch} meta={assignments.data?.meta} onPageChange={list.setPage} onPageSizeChange={list.setPageSize} onRowClick={(a) => navigate(ROUTES.BOOKING_DETAIL(a.booking.id))} toolbar={toolbar} />
       )}

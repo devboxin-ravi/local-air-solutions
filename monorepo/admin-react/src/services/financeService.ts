@@ -17,7 +17,7 @@ export const invoiceService = {
     http.post<Array<ShareLink & { invoiceId: number }> | Array<{ invoiceId: number; invoiceNumber: string; sentTo: string[]; error?: string }>>(API.INVOICE_SHARE, body),
 };
 
-/** Accounts → For Invoice. */
+/** Assignments → For Invoice. */
 export const draftInvoiceService = {
   list: (params?: QueryParams) => http.page<Invoice>(API.DRAFT_INVOICES, params),
   get: (id: number) => http.get<Invoice>(API.DRAFT_INVOICE(id)),

@@ -12,8 +12,20 @@ export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 
 export const toNumber = (v: unknown): number => (v === null || v === undefined || v === '' ? 0 : Number(v));
 
-export const formatMoney = (v: unknown, withSymbol = true): string =>
-  `${withSymbol ? '₹' : ''}${new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(toNumber(v))}`;
+/** Whole rupees, always up (away from zero for negatives): 824.82 → 825. */
+export const ceilRupee = (v: unknown): number => {
+  const n = toNumber(v);
+  return Math.sign(n) * Math.ceil(Math.abs(n) - 1e-6) || 0;
+};
+
+/** Amounts people pay or read: whole rupees, rounded up. */
+export const formatMoney = (v: unknown, withSymbol = true): string => `${withSymbol ? '₹' : ''}${new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 }).format(ceilRupee(v))}`;
+
+/** Tax lines and accounting figures, which must add up: paise shown only when there are any. */
+export const formatMoneyExact = (v: unknown): string => {
+  const n = Math.round(toNumber(v) * 100) / 100;
+  return `₹${new Intl.NumberFormat(LOCALE, { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n)}`;
+};
 
 export const formatCompactMoney = (v: unknown): string =>
   `₹${new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1 }).format(toNumber(v))}`;

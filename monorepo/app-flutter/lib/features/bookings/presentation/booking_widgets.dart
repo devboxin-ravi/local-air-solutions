@@ -59,6 +59,10 @@ class BookingCard extends StatelessWidget {
                 Expanded(child: Text('Technician to be assigned', style: meta)),
               Text(booking.estimatedTotal > 0 ? Fmt.money(booking.estimatedTotal) : 'On inspection', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.blue)),
             ]),
+            if (booking.paymentStatus == PaymentState.paid || booking.paymentStatus == PaymentState.pendingVerification) ...[
+              const SizedBox(height: Space.sm),
+              PaymentBadge(booking.paymentStatus),
+            ],
           ]),
         ),
       ]),

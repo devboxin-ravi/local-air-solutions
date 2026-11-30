@@ -21,8 +21,13 @@ Invoice invoiceFromJson(Map<String, dynamic> j) => Invoice(
       roundOff: Fmt.toNum(j['roundOff']),
       amountPaid: Fmt.toNum(j['amountPaid']),
       balanceDue: Fmt.toNum(j['balanceDue']),
+      payments: [...((j['payments'] as List?) ?? const []), ...(((j['booking'] as Map?)?['payments'] as List?) ?? const [])]
+          .cast<Map<String, dynamic>>()
+          .map((p) => InvoicePayment(method: p['method'] as String, amount: Fmt.toNum(p['amount']), status: p['status'] as String, date: p['receivedAt'] as String))
+          .toList(),
       isFreeService: j['isFreeService'] as bool? ?? false,
       bookingNumber: (j['booking'] as Map?)?['bookingNumber'] as String?,
+      technicianName: ((((j['booking'] as Map?)?['assignments'] as List?)?.firstOrNull as Map?)?['staff'] as Map?)?['user']?['name'] as String?,
       lines: ((j['items'] as List?) ?? const [])
           .map((e) => InvoiceLine(description: e['description'] as String, quantity: (e['quantity'] as num).toInt(), rate: Fmt.toNum(e['rate']), amount: Fmt.toNum(e['amount']), gstRate: Fmt.toNum(e['gstRate'])))
           .toList(),
@@ -76,6 +81,31 @@ class FinanceRepository {
           if (invoiceId != null) 'invoiceId': '$invoiceId',
           'amount': amount.toStringAsFixed(2),
           'referenceNumber': reference.trim(),
+        },
+        headers: {ApiConstants.idempotencyHeader: idempotencyKey},
+        parse: (d) => paymentFromJson(d as Map<String, dynamic>),
+      );
+
+  /// Reports cash given for an invoice; it counts once the office verifies it.
+  Future<PaymentRecord> submitCash({
+    required int invoiceId,
+    required double amount,
+    required String paidTo,
+    required DateTime paidOn,
+    String? note,
+    String? photoPath,
+    required String idempotencyKey,
+  }) =>
+      _api.upload(
+        ApiConstants.meCashPayment,
+        field: 'proof',
+        files: photoPath == null ? const [] : [photoPath],
+        fields: {
+          'invoiceId': '$invoiceId',
+          'amount': amount.toStringAsFixed(2),
+          'paidTo': paidTo.trim(),
+          'paidOn': Fmt.ymd(paidOn),
+          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
         },
         headers: {ApiConstants.idempotencyHeader: idempotencyKey},
         parse: (d) => paymentFromJson(d as Map<String, dynamic>),

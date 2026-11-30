@@ -194,17 +194,17 @@ PopoverContent.displayName = 'PopoverContent';
 // ─── Tabs ───
 export const Tabs = TabsPrimitive.Root;
 export const TabsList = ({ className, ...props }: React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>) => (
-  <TabsPrimitive.List className={cn('scrollbar-thin flex gap-1 overflow-x-auto border-b border-border', className)} {...props} />
+  <TabsPrimitive.List className={cn('scrollbar-thin flex gap-1 overflow-x-auto overflow-y-hidden bg-[linear-gradient(theme(colors.border),theme(colors.border))] bg-[length:100%_1px] bg-bottom bg-no-repeat', className)} {...props} />
 );
 export const TabsTrigger = ({ className, ...props }: React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>) => (
   <TabsPrimitive.Trigger
     className={cn(
-      '-mb-px whitespace-nowrap border-b-2 border-transparent px-3.5 py-2.5 text-[13px] font-semibold text-muted-foreground transition-colors duration-micro hover:text-foreground data-[state=active]:border-brand-blue data-[state=active]:text-brand-blue',
+      'whitespace-nowrap border-b-2 border-transparent px-3.5 py-2.5 text-[13px] font-semibold text-muted-foreground transition-colors duration-micro hover:text-foreground focus-visible:text-brand-blue focus-visible:ring-0 focus-visible:ring-offset-0 data-[state=active]:border-brand-blue data-[state=active]:text-brand-blue',
       className,
     )}
     {...props}
   />
 );
 export const TabsContent = ({ className, ...props }: React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>) => (
-  <TabsPrimitive.Content className={cn('pt-5 focus-visible:outline-none data-[state=active]:animate-fade-in', className)} {...props} />
+  <TabsPrimitive.Content className={cn('pt-5 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 data-[state=active]:animate-fade-in', className)} {...props} />
 );

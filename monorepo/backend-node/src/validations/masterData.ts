@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Patterns, ValidationMessages } from '../constants';
 import { StockRules } from '../constants/domain';
-import { boolish, email, gstRate, hhmm, id, latitude, longitude, mobile, money, name, notes, optionalTrimmed, trimmed } from './common';
+import { boolish, email, gstRate, hhmm, id, latitude, longitude, mobile, name, notes, optionalTrimmed, rupees, trimmed } from './common';
 
 export const stateSchema = z.object({ name, code: trimmed(2, 10).toUpperCase(), isActive: z.boolean().default(true) });
 export const citySchema = z.object({ stateId: id, name, isActive: z.boolean().default(true) });
@@ -55,7 +55,7 @@ export const stockItemSchema = z.object({
   name,
   unit: z.enum(StockRules.UNITS),
   hsnCode: optionalTrimmed(20),
-  salePrice: money,
+  salePrice: rupees,
   gstRate,
   quantity: stockQuantity.default(0),
   lowStockLevel: stockQuantity.default(0),

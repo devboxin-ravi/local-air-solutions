@@ -1,19 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney, humanize, initials, mapsDirectionsUrl, priceLabel, serialNumber } from './utils';
+import { formatMoney, formatMoneyExact, humanize, initials, mapsDirectionsUrl, priceLabel, serialNumber } from './utils';
 import { customerSchema, paymentSchema, serviceSchema } from './validation';
 import { NAVIGATION, SETTINGS_MENU } from '@/constants/navigation';
 
 describe('formatting helpers', () => {
   it('formats INR money', () => {
-    expect(formatMoney(1177.64)).toBe('₹1,177.64');
-    expect(formatMoney('100000')).toBe('₹1,00,000.00');
+    expect(formatMoney(1177.64)).toBe('₹1,178');
+    expect(formatMoney('100000')).toBe('₹1,00,000');
+    expect(formatMoney(883.0000001)).toBe('₹883');
+    expect(formatMoney(-0.2)).toBe('₹-1');
+    expect(formatMoneyExact(134.64)).toBe('₹134.64');
+    expect(formatMoneyExact(748)).toBe('₹748');
   });
   it('humanizes enums and builds initials', () => {
     expect(humanize('PAYMENT_VERIFICATION')).toBe('Payment Verification');
     expect(initials('Rahul Kumar Verma')).toBe('RK');
   });
   it('labels prices by pricing type', () => {
-    expect(priceLabel({ pricingType: 'STARTING', basePrice: 499 })).toBe('From ₹499.00');
+    expect(priceLabel({ pricingType: 'STARTING', basePrice: 499 })).toBe('From ₹499');
     expect(priceLabel({ pricingType: 'QUOTATION', basePrice: 0 })).toBe('On quotation');
   });
   it('never invents coordinates for maps', () => {

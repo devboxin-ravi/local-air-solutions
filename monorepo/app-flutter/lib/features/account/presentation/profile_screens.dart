@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/utils/launcher.dart';
 import '../../../shared/themes/app_theme.dart';
 import '../../../shared/widgets/app_widgets.dart';
@@ -89,12 +90,13 @@ class ProfileScreen extends ConsumerWidget {
         padding: EdgeInsets.fromLTRB(Space.page, 0, Space.page, MediaQuery.viewInsetsOf(c).bottom + Space.page),
         child: Form(
           key: key,
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('Edit profile', style: Theme.of(c).textTheme.titleLarge),
             const SizedBox(height: Space.lg),
-            TextFormField(controller: name, decoration: const InputDecoration(labelText: 'Full name'), validator: (v) => (v == null || v.trim().length < 2) ? 'Enter your name' : null),
+            TextFormField(controller: name, maxLength: Limits.nameMax, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Full name *', counterText: ''), validator: Validators.name),
             const SizedBox(height: Space.md),
-            TextFormField(controller: email, decoration: const InputDecoration(labelText: 'Email'), keyboardType: TextInputType.emailAddress),
+            TextFormField(controller: email, maxLength: Limits.emailMax, decoration: const InputDecoration(labelText: 'Email', counterText: ''), keyboardType: TextInputType.emailAddress, validator: Validators.optionalEmail),
             const SizedBox(height: Space.lg),
             PrimaryButton(
               label: 'Save',

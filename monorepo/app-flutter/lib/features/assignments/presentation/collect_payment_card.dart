@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/themes/app_theme.dart';
@@ -29,7 +30,20 @@ class CollectPaymentCard extends ConsumerWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Payment', style: t.titleMedium),
           const SizedBox(height: Space.sm),
-          if (payment.pendingVerification > 0) Text('${Fmt.money(payment.pendingVerification)} recorded — waiting for office verification.', style: t.bodyMedium),
+          for (final e in payment.entries)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.sm),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${Fmt.money(e.amount)} · ${PaymentMethods.labels[e.method] ?? Fmt.humanize(e.method)}', style: t.titleSmall),
+                    Text(e.rejectionReason == null || e.rejectionReason!.isEmpty ? e.number : '${e.number} · ${e.rejectionReason}', style: t.bodySmall),
+                  ]),
+                ),
+                const SizedBox(width: Space.sm),
+                StatusBadge(e.status, label: e.status == PaymentState.verified ? 'Verified' : PaymentState.labels[e.status]),
+              ]),
+            ),
           if (payment.canCollect) ...[
             Text('To collect: ${Fmt.money(payment.amountDue)}', style: t.headlineSmall),
             if (payment.invoiceNumber == null) Text('Includes GST. Invoice not generated yet.', style: t.bodySmall),
@@ -64,6 +78,7 @@ class _CollectSheetState extends ConsumerState<_CollectSheet> {
   final String _key = 'job-${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(1 << 32)}';
   bool _busy = false;
   String? _error;
+  String? _referenceError;
 
   @override
   void dispose() {
@@ -71,10 +86,27 @@ class _CollectSheetState extends ConsumerState<_CollectSheet> {
     super.dispose();
   }
 
+  /// Cash leaves no trace like a UPI reference, so the technician confirms the exact amount first.
+  Future<void> _recordCash() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Cash received?'),
+        content: Text('Confirm that you received ${Fmt.money(widget.payment.amountDue)} in cash from the customer.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not yet')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yes, received')),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await _record(PaymentMethods.cash);
+  }
+
   Future<void> _record(String method) async {
-    if (method == 'UPI_MANUAL' && _reference.text.trim().isEmpty) {
-      setState(() => _error = 'Enter the UPI reference number shown after payment.');
-      return;
+    if (method == PaymentMethods.upi) {
+      final problem = Validators.reference(_reference.text);
+      setState(() => _referenceError = problem);
+      if (problem != null) return;
     }
     setState(() {
       _busy = true;
@@ -112,13 +144,18 @@ class _CollectSheetState extends ConsumerState<_CollectSheet> {
           Center(child: QrImageView(data: account.paymentLink(amount: payment.amountDue, note: payment.bookingNumber), size: 220, backgroundColor: Colors.white)),
           Text('Ask the customer to scan with any UPI app\n${account.upiId}', style: t.bodySmall, textAlign: TextAlign.center),
           const SizedBox(height: Space.md),
-          TextField(controller: _reference, maxLength: 100, decoration: const InputDecoration(labelText: 'UPI reference / UTR number', counterText: '')),
+          TextField(
+            controller: _reference,
+            maxLength: Limits.referenceMax,
+            onChanged: (_) => _referenceError == null ? null : setState(() => _referenceError = null),
+            decoration: InputDecoration(labelText: 'UPI reference / UTR number *', counterText: '', errorText: _referenceError),
+          ),
           const SizedBox(height: Space.sm),
-          PrimaryButton(label: 'Record UPI payment', icon: Icons.check_rounded, loading: _busy, onPressed: () => _record('UPI_MANUAL')),
+          PrimaryButton(label: 'Record UPI payment', icon: Icons.check_rounded, loading: _busy, onPressed: () => _record(PaymentMethods.upi)),
         ],
         if (payment.cashEnabled) ...[
           const SizedBox(height: Space.sm),
-          OutlinedButton.icon(onPressed: _busy ? null : () => _record('CASH'), icon: const Icon(Icons.payments_outlined), label: const Text('Received in cash')),
+          OutlinedButton.icon(onPressed: _busy ? null : _recordCash, icon: const Icon(Icons.payments_outlined), label: const Text('Received in cash')),
         ],
         if (_error != null) Padding(padding: const EdgeInsets.only(top: Space.sm), child: Text(_error!, style: t.bodyMedium?.copyWith(color: AppColors.red), textAlign: TextAlign.center)),
       ]),

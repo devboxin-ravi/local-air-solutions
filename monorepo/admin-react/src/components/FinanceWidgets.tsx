@@ -7,8 +7,8 @@ import * as React from 'react';
 import { useForm } from 'react-hook-form';
 import { Trash2 } from 'lucide-react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { cn, formatMoney, toYmd } from '@/lib/utils';
-import { PAYMENT_METHODS, PLACEHOLDERS, RECEIVE_PAYMENT } from '@/constants/ui';
+import { ceilRupee, cn, formatMoney, formatMoneyExact, toYmd } from '@/lib/utils';
+import { PAYMENT_METHODS, PLACEHOLDERS, RECEIVE_PAYMENT, MESSAGES } from '@/constants/ui';
 import { paymentSchema, type PaymentForm } from '@/lib/validation';
 import type { InvoiceTotals, ReceivingAccounts, StockItem } from '@/types';
 import { Field } from './common';
@@ -42,15 +42,18 @@ export const RecordPaymentDialog = ({
   /** Technicians on the job; the first is the default "received by". */
   team?: string[];
 }) => {
-  const form = useForm<PaymentForm>({ resolver: zodResolver(paymentSchema), defaultValues: { method: 'UPI_MANUAL', amount: defaultAmount ?? 0, referenceNumber: '', receivedAt: toYmd(new Date()), receivedBy: team[0] ?? '', note: '' } });
+  // Older bills may end in paise; payments are whole rupees, rounded up.
+  const suggested = ceilRupee(defaultAmount);
+  const limit = maxAmount === undefined ? undefined : ceilRupee(maxAmount);
+  const form = useForm<PaymentForm>({ resolver: zodResolver(paymentSchema), defaultValues: { method: 'UPI_MANUAL', amount: suggested, referenceNumber: '', receivedAt: toYmd(new Date()), receivedBy: team[0] ?? '', note: '' } });
   // Reset the whole form only when the dialog opens (defaultAmount deliberately not a dependency)…
   React.useEffect(() => {
-    if (open) form.reset({ method: 'UPI_MANUAL', amount: defaultAmount ?? 0, referenceNumber: '', receivedAt: toYmd(new Date()), receivedBy: team[0] ?? '', note: '' });
+    if (open) form.reset({ method: 'UPI_MANUAL', amount: suggested, referenceNumber: '', receivedAt: toYmd(new Date()), receivedBy: team[0] ?? '', note: '' });
   }, [open, form]);
   // …and only the amount when the suggested amount changes (e.g. another invoice picked), keeping typed fields.
   React.useEffect(() => {
-    if (open) form.setValue('amount', defaultAmount ?? 0);
-  }, [open, defaultAmount, form]);
+    if (open) form.setValue('amount', suggested);
+  }, [open, suggested, form]);
   const method = form.watch('method');
   const defaultReceiver = team[0] ?? RECEIVE_PAYMENT.OTHERS;
   const [receiver, setReceiver] = React.useState<string>(defaultReceiver);
@@ -68,8 +71,8 @@ export const RecordPaymentDialog = ({
         <DialogHeader title={RECEIVE_PAYMENT.TITLE} description={`${context}. ${RECEIVE_PAYMENT.VERIFY_NOTE}`} />
         <form
           onSubmit={form.handleSubmit((v) => {
-            if (maxAmount !== undefined && v.amount > maxAmount + 0.001) {
-              form.setError('amount', { message: `Cannot exceed balance ${formatMoney(maxAmount)}` });
+            if (limit !== undefined && v.amount > limit) {
+              form.setError('amount', { message: `Cannot exceed balance ${formatMoney(limit)}` });
               return;
             }
             onSubmit(v);
@@ -87,8 +90,8 @@ export const RecordPaymentDialog = ({
                 ))}
               </NativeSelect>
             </Field>
-            <Field label="Amount (₹)" required error={e.amount?.message} hint={maxAmount !== undefined ? `Balance: ${formatMoney(maxAmount)}` : undefined}>
-              <Input type="number" step="0.01" min="0" inputMode="decimal" {...form.register('amount')} placeholder={PLACEHOLDERS.AMOUNT} aria-invalid={!!e.amount} />
+            <Field label="Amount (₹)" required error={e.amount?.message} hint={limit !== undefined ? `Balance: ${formatMoney(limit)}` : undefined}>
+              <Input type="number" step="1" min="0" inputMode="numeric" {...form.register('amount')} placeholder={PLACEHOLDERS.AMOUNT} aria-invalid={!!e.amount} />
             </Field>
             <Field label={method === 'CASH' ? 'Receipt no. (optional)' : 'Transaction / UTR reference'} required={method !== 'CASH'} error={e.referenceNumber?.message}>
               <Input {...form.register('referenceNumber')} placeholder={method === 'CASH' ? PLACEHOLDERS.RECEIPT_NO : PLACEHOLDERS.PAYMENT_REFERENCE} maxLength={100} aria-invalid={!!e.referenceNumber} />
@@ -125,7 +128,7 @@ export const RecordPaymentDialog = ({
                 <Input {...form.register('receivedBy')} maxLength={100} aria-invalid={!!e.receivedBy} />
               </Field>
             )}
-            <Field label="Received on">
+            <Field label="Received on" error={e.receivedAt?.message}>
               <Input type="date" max={toYmd(new Date())} {...form.register('receivedAt')} />
             </Field>
             <Field label="Note" className="sm:col-span-2" error={e.note?.message}>
@@ -148,19 +151,19 @@ export const RecordPaymentDialog = ({
 
 export const TotalsSummary = ({ totals, applyGst, isInterState, className }: { totals?: InvoiceTotals; applyGst: boolean; isInterState: boolean; className?: string }) => (
   <dl className={cn('space-y-2 text-[13.5px]', className)}>
-    <Row label="Subtotal" value={formatMoney(totals?.subtotal)} />
-    {!!totals?.discount && <Row label="Discount" value={`− ${formatMoney(totals.discount)}`} />}
-    <Row label="Taxable amount" value={formatMoney(totals?.taxableAmount)} />
+    <Row label="Subtotal" value={formatMoneyExact(totals?.subtotal)} />
+    {!!totals?.discount && <Row label="Discount" value={`− ${formatMoneyExact(totals.discount)}`} />}
+    <Row label="Taxable amount" value={formatMoneyExact(totals?.taxableAmount)} />
     {applyGst &&
       (isInterState ? (
-        <Row label="IGST" value={formatMoney(totals?.igst)} />
+        <Row label="IGST" value={formatMoneyExact(totals?.igst)} />
       ) : (
         <>
-          <Row label="CGST" value={formatMoney(totals?.cgst)} />
-          <Row label="SGST" value={formatMoney(totals?.sgst)} />
+          <Row label="CGST" value={formatMoneyExact(totals?.cgst)} />
+          <Row label="SGST" value={formatMoneyExact(totals?.sgst)} />
         </>
       ))}
-    {!!totals?.roundOff && <Row label="Round off" value={`+ ${formatMoney(totals.roundOff)}`} />}
+    {!!totals?.roundOff && <Row label="Round off" value={`+ ${formatMoneyExact(totals.roundOff)}`} />}
     <div className="flex items-center justify-between border-t pt-2.5">
       <dt className="font-display font-bold text-brand-navy">Grand total</dt>
       <dd className="num font-display text-lg font-extrabold text-brand-blue">{formatMoney(totals?.grandTotal)}</dd>
@@ -183,7 +186,7 @@ export interface InvoiceOptionsValue {
   notes: string;
 }
 
-export const InvoiceOptions = ({ value, onChange }: { value: InvoiceOptionsValue; onChange: (v: InvoiceOptionsValue) => void }) => (
+export const InvoiceOptions = ({ value, onChange, errors = {} }: { value: InvoiceOptionsValue; onChange: (v: InvoiceOptionsValue) => void; errors?: Record<string, string | undefined> }) => (
   <div className="space-y-4">
     <div className="grid gap-3 sm:grid-cols-3">
       {([
@@ -201,15 +204,17 @@ export const InvoiceOptions = ({ value, onChange }: { value: InvoiceOptionsValue
       ))}
     </div>
     <div className="grid gap-4 sm:grid-cols-[180px_1fr]">
-      <Field label="Discount (₹)">
-        <Input type="number" min="0" step="0.01" value={value.discount} placeholder={PLACEHOLDERS.AMOUNT} disabled={value.isFreeService} onChange={(e) => onChange({ ...value, discount: Math.max(0, Number(e.target.value) || 0) })} />
+      <Field label="Discount (₹)" error={errors.discount}>
+        <Input type="number" min="0" step="1" value={value.discount} placeholder={PLACEHOLDERS.AMOUNT} disabled={value.isFreeService} onChange={(e) => onChange({ ...value, discount: Math.max(0, Number(e.target.value) || 0) })} />
       </Field>
-      <Field label="Invoice notes" counter={{ value: value.notes.length, max: 1000 }}>
+      <Field label="Invoice notes" error={errors.notes} counter={{ value: value.notes.length, max: 1000 }}>
         <Input value={value.notes} placeholder={PLACEHOLDERS.INVOICE_NOTES} maxLength={1000} onChange={(e) => onChange({ ...value, notes: e.target.value })} />
       </Field>
     </div>
   </div>
 );
+
+const discountTooBig = (o: InvoiceOptionsValue, totals?: InvoiceTotals): boolean => !o.isFreeService && !!totals && o.discount > totals.subtotal + 0.001;
 
 export const GenerateInvoiceDialog = ({
   open,
@@ -241,7 +246,7 @@ export const GenerateInvoiceDialog = ({
 }) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent size="lg">
-      <DialogHeader title="Send to For Invoice" description="Services use the booking’s locked prices. Add any stock items used on the job. The bill is approved from Accounts → For Invoice." />
+      <DialogHeader title="Send to For Invoice" description="Services use the booking’s locked prices. Add any stock items used on the job. The bill is approved from Assignments → For Invoice." />
       <DialogBody className="space-y-5">
         <ul className="divide-y rounded-xl border text-[13px]">
           {lines.map((l, i) => (
@@ -273,7 +278,7 @@ export const GenerateInvoiceDialog = ({
             </div>
           ))}
         </div>
-        <InvoiceOptions value={options} onChange={onOptionsChange} />
+        <InvoiceOptions value={options} onChange={onOptionsChange} errors={{ discount: discountTooBig(options, totals) ? MESSAGES.DISCOUNT_TOO_BIG : undefined }} />
         <div className="rounded-xl bg-slate-50 p-4">
           <TotalsSummary totals={totals} applyGst={options.applyGst} isInterState={options.isInterState} />
         </div>
@@ -282,7 +287,7 @@ export const GenerateInvoiceDialog = ({
         <Button variant="outline" onClick={() => onOpenChange(false)}>
           Cancel
         </Button>
-        <Button loading={submitting} onClick={onSubmit}>
+        <Button loading={submitting} disabled={discountTooBig(options, totals)} onClick={onSubmit}>
           Send to For Invoice
         </Button>
       </DialogFooter>

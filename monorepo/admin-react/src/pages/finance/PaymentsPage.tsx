@@ -4,13 +4,13 @@
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, ExternalLink, PlusCircle, RotateCcw, XCircle } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Image as ImageIcon, PlusCircle, RotateCcw, XCircle } from 'lucide-react';
 import { useListState } from '@/hooks/useListState';
 import { useManualPayment, usePaymentActions, usePaymentList, useReceivingAccounts } from '@/hooks/useFinance';
 import { useAuth } from '@/hooks/useAuth';
 import { ROUTES } from '@/constants/routes';
 import { MANUAL_PAYMENT, PAYMENT_METHODS, RECEIVE_PAYMENT, PLACEHOLDERS, ROW_ACTIONS } from '@/constants/ui';
-import { assetUrl, formatDate, formatDateTime, formatMoney, humanize, toNumber } from '@/lib/utils';
+import { assetUrl, formatDate, formatDateTime, formatMoney, formatMoneyExact, humanize, toNumber } from '@/lib/utils';
 import type { Payment } from '@/types';
 import { ConfirmDialog, Field, PageHeader, StatusBadge } from '@/components/common';
 import { useFormErrors } from '@/hooks/useFormErrors';
@@ -36,6 +36,7 @@ export default function PaymentsPage({ verification }: { verification?: boolean 
   const { data: accounts } = useReceivingAccounts();
   const [account, setAccount] = useState('');
   const [review, setReview] = useState<{ payment: Payment; approve: boolean } | null>(null);
+  const [proof, setProof] = useState<Payment | null>(null);
   const [note, setNote] = useState('');
   const [refund, setRefund] = useState<Payment | null>(null);
   const [refundAmount, setRefundAmount] = useState('');
@@ -52,8 +53,8 @@ export default function PaymentsPage({ verification }: { verification?: boolean 
     { key: 'customer', header: 'Customer', cell: (p) => <div><p className="font-medium">{p.customer?.fullName}</p><p className="text-xs text-muted-foreground">{p.customer?.mobile}</p></div> },
     { key: 'for', header: 'For', cell: (p) => p.invoice?.invoiceNumber ?? p.booking?.bookingNumber ?? p.amcContract?.amcNumber ?? '—' },
     { key: 'method', header: 'Method', cell: (p) => <div><p>{humanize(p.method)}</p>{p.receivingAccount && <p className="max-w-[200px] truncate text-xs text-muted-foreground" title={p.receivingAccount}>{p.receivingAccount}</p>}{p.receivedBy && <p className="text-xs text-muted-foreground">By {p.receivedBy}</p>}</div> },
-    { key: 'ref', header: 'Reference', cell: (p) => <div className="flex items-center gap-1.5"><span className="font-mono text-xs">{p.referenceNumber ?? '—'}</span>{p.proofPath && <a href={assetUrl(p.proofPath)} target="_blank" rel="noreferrer" className="text-brand-blue" onClick={(e) => e.stopPropagation()} aria-label="View screenshot"><ExternalLink className="h-3.5 w-3.5" /></a>}</div> },
-    { key: 'amount', header: 'Amount', align: 'right', cell: (p) => <div><p className="num font-semibold">{formatMoney(p.amount)}</p>{toNumber(p.chargeAmount) > 0 && <p className="num text-xs text-muted-foreground">Charge {formatMoney(p.chargeAmount)}</p>}</div> },
+    { key: 'ref', header: 'Reference', cell: (p) => <div className="flex items-center gap-1.5"><span className="font-mono text-xs">{p.referenceNumber ?? '—'}</span>{p.proofPath && <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); setProof(p); }}><ImageIcon /> {RECEIVE_PAYMENT.VIEW_PROOF}</Button>}</div> },
+    { key: 'amount', header: 'Amount', align: 'right', cell: (p) => <div><p className="num font-semibold">{formatMoney(p.amount)}</p>{toNumber(p.chargeAmount) > 0 && <p className="num text-xs text-muted-foreground">Charge {formatMoneyExact(p.chargeAmount)}</p>}</div> },
     { key: 'status', header: 'Status', cell: (p) => <div><StatusBadge status={p.status} />{p.verificationNote && <p className="mt-1 max-w-[180px] truncate text-[11px] text-muted-foreground" title={p.verificationNote}>{p.verificationNote}</p>}</div> },
     {
       key: 'actions',
@@ -140,6 +141,20 @@ export default function PaymentsPage({ verification }: { verification?: boolean 
         loading={actions.verify.isPending}
         onConfirm={(reason) => review && actions.verify.mutate({ id: review.payment.id, approve: review.approve, note: reason || note || undefined, account: account ? Number(account) : undefined }, { onSuccess: () => setReview(null) })}
       >
+        {review && (
+          <dl className="space-y-1 rounded-lg bg-slate-50 px-3.5 py-2.5 text-[13px]">
+            {review.payment.receivedBy && <div className="flex gap-2"><dt className="text-muted-foreground">{RECEIVE_PAYMENT.GIVEN_TO}</dt><dd className="font-medium">{review.payment.receivedBy}</dd></div>}
+            {review.payment.verificationNote && <div className="flex gap-2"><dt className="text-muted-foreground">{RECEIVE_PAYMENT.NOTE}</dt><dd className="min-w-0 break-words">{review.payment.verificationNote}</dd></div>}
+            {review.payment.proofPath ? (
+              <button type="button" className="block w-full pt-1 text-left" onClick={() => setProof(review.payment)}>
+                <img src={assetUrl(review.payment.proofPath)} alt={RECEIVE_PAYMENT.PROOF_TITLE} className="max-h-56 w-full rounded-lg border bg-white object-contain" />
+                <span className="mt-1 block text-xs font-medium text-brand-blue">{RECEIVE_PAYMENT.ENLARGE_PROOF}</span>
+              </button>
+            ) : (
+              <p className="text-muted-foreground">{RECEIVE_PAYMENT.NO_PROOF}</p>
+            )}
+          </dl>
+        )}
         {review?.approve && review.payment.method === 'CASH' && <p className="text-[13px] font-medium text-brand-navy">{RECEIVE_PAYMENT.CASH_DESTINATION}</p>}
         {review?.approve && review.payment.method !== 'CASH' && review.payment.method !== 'RAZORPAY' && !!accounts?.accounts.length && (
           <Field label={RECEIVE_PAYMENT.BANK_LABEL} hint={review.payment.receivingAccount ? `Currently: ${review.payment.receivingAccount}` : undefined}>
@@ -154,11 +169,22 @@ export default function PaymentsPage({ verification }: { verification?: boolean 
           </Field>
         )}
       </ConfirmDialog>
+      <Dialog open={!!proof} onOpenChange={(o) => !o && setProof(null)}>
+        <DialogContent size="lg">
+          <DialogHeader title={RECEIVE_PAYMENT.PROOF_TITLE} description={proof ? `${proof.paymentNumber} · ${formatMoney(proof.amount)}` : undefined} />
+          <DialogBody>{proof?.proofPath && <img src={assetUrl(proof.proofPath)} alt={RECEIVE_PAYMENT.PROOF_TITLE} className="mx-auto max-h-[65vh] object-contain" />}</DialogBody>
+          <DialogFooter>
+            <Button variant="outline" asChild>
+              <a href={assetUrl(proof?.proofPath)} target="_blank" rel="noreferrer"><ExternalLink /> {RECEIVE_PAYMENT.OPEN_PROOF}</a>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!refund} onOpenChange={(o) => { if (!o) { setRefund(null); refundErrors.reset(); } }}>
         <DialogContent size="sm">
           <DialogHeader title="Record refund" description="Posts a REFUND entry to the ledger and re-opens the invoice balance." />
           <DialogBody className="space-y-4">
-            <Field label="Amount (₹)" required error={refundErrors.errors.amount} htmlFor="refund-amount" hint={refund ? `Up to ${formatMoney(refund.amount)}` : undefined}>
+            <Field label="Amount (₹)" required error={refundErrors.errors.amount} htmlFor="refund-amount" hint={refund ? `Up to ${formatMoneyExact(refund.amount)}` : undefined}>
               <Input id="refund-amount" placeholder={PLACEHOLDERS.AMOUNT} type="number" inputMode="decimal" min="0.01" max={toNumber(refund?.amount)} step="0.01" value={refundAmount} onChange={(e) => { setRefundAmount(e.target.value); refundErrors.clear('amount'); }} />
             </Field>
             <Field label="Reason" required error={refundErrors.errors.reason} htmlFor="refund-reason" counter={{ value: note.length, max: 1000 }}>

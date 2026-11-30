@@ -323,7 +323,7 @@ export default function ServiceFormPage() {
                   prefix="₹"
                   placeholder={PLACEHOLDERS.AMOUNT}
                   type="number"
-                  step="0.01"
+                  step="1"
                   min="0"
                   disabled={priceDisabled}
                   {...form.register("basePrice")}

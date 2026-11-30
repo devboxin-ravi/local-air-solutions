@@ -127,15 +127,16 @@ export const NAVIGATION: NavModule[] = [
     key: 'assignments',
     label: 'Assignments',
     icon: ClipboardList,
-    permission: 'assignments.view',
+    // Gated per item: someone who only checks bills (For Invoice) still sees the menu.
     basePath: '/assignments',
     children: [
-      { label: 'All Assignments', to: ROUTES.ASSIGNMENTS },
+      { label: 'All Assignments', to: ROUTES.ASSIGNMENTS, permission: 'assignments.view' },
       { label: 'Assign Technician', to: ROUTES.ASSIGN, permission: 'assignments.assign' },
-      { label: 'Technician Availability', to: ROUTES.TECH_AVAILABILITY },
-      { label: 'Staff Schedule', to: ROUTES.STAFF_SCHEDULE },
-      { label: 'Job Tracking', to: ROUTES.JOB_TRACKING },
-      { label: 'Completed Jobs', to: ROUTES.COMPLETED_JOBS },
+      { label: 'Technician Availability', to: ROUTES.TECH_AVAILABILITY, permission: 'assignments.view' },
+      { label: 'Staff Schedule', to: ROUTES.STAFF_SCHEDULE, permission: 'assignments.view' },
+      { label: 'Job Tracking', to: ROUTES.JOB_TRACKING, permission: 'assignments.view' },
+      { label: 'Completed Jobs', to: ROUTES.COMPLETED_JOBS, permission: 'assignments.view' },
+      { label: 'For Invoice', to: ROUTES.FOR_INVOICE, permission: 'forInvoice.view' },
     ],
   },
   {
@@ -172,7 +173,6 @@ export const NAVIGATION: NavModule[] = [
     icon: FileSpreadsheet,
     basePath: '/finance',
     children: [
-      { label: 'For Invoice', to: ROUTES.FOR_INVOICE, permission: 'forInvoice.view' },
       { label: 'Invoices', to: ROUTES.INVOICES, permission: 'invoices.view' },
       { label: 'Payment Receipt', to: ROUTES.PAYMENTS, permission: 'payments.view' },
       { label: 'Payment Verification', to: ROUTES.PAYMENT_VERIFICATION, permission: 'payments.approve' },

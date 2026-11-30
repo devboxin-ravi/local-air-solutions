@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -106,6 +107,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(Radii.xxl), boxShadow: AppShadows.raised),
                   child: Form(
                     key: _form,
+                    autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       if (_error != null)
                         Container(
@@ -155,12 +157,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         TextFormField(
                           controller: _otp,
                           keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                           maxLength: Limits.otpLength,
                           textAlign: TextAlign.center,
                           autofillHints: const [AutofillHints.oneTimeCode],
                           style: const TextStyle(fontSize: 26, letterSpacing: 12, fontWeight: FontWeight.w800),
                           decoration: const InputDecoration(counterText: '', hintText: '••••••'),
-                          validator: (v) => (v?.length == Limits.otpLength) ? null : 'Enter the 6-digit code',
+                          validator: Validators.otp,
                         ),
                         const SizedBox(height: Space.lg),
                         PrimaryButton(

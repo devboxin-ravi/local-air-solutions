@@ -8,7 +8,7 @@ import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
 import { config } from '../config';
 import { InvoiceDetail } from '../repositories/financeRepository';
-import { formatDisplayDate, formatInr, moneyNumber } from '../utils/helpers';
+import { formatDisplayDate, formatInr, formatInrExact, moneyNumber } from '../utils/helpers';
 
 /** Invoice item table sizing: rows shrink between these bounds so the invoice stays on one A4 page. */
 const ITEM_TABLE = {
@@ -146,7 +146,7 @@ export class DocumentService {
     }
     doc.font('Times-Roman').fontSize(fontSize).fillColor(BRAND.navy);
     inv.items.forEach((it, i) => {
-      const vals = [String(i + 1), it.description, it.hsnSac ?? snap.sacCode ?? '', String(it.quantity), formatInr(it.rate), formatInr(it.discount), `${moneyNumber(it.gstRate)}`, formatInr(it.amount)];
+      const vals = [String(i + 1), it.description, it.hsnSac ?? snap.sacCode ?? '', String(it.quantity), formatInrExact(it.rate), formatInrExact(it.discount), `${moneyNumber(it.gstRate)}`, formatInrExact(it.amount)];
       const h = heights[i];
       if (y + h > itemsBottom) {
         doc.addPage();
@@ -171,19 +171,19 @@ export class DocumentService {
       doc.fillColor(color).text(value, tx + 120, y, { width: 100, align: 'right' });
       y += bold ? 20 : 16;
     };
-    row('Subtotal', `₹ ${formatInr(inv.subtotal)}`.replace('₹', 'Rs.'));
-    if (moneyNumber(inv.discount) > 0) row(inv.isFreeService ? 'Free service discount' : 'Discount', `- Rs. ${formatInr(inv.discount)}`);
-    row('Taxable amount', `Rs. ${formatInr(inv.taxableAmount)}`);
+    row('Subtotal', `₹ ${formatInrExact(inv.subtotal)}`.replace('₹', 'Rs.'));
+    if (moneyNumber(inv.discount) > 0) row(inv.isFreeService ? 'Free service discount' : 'Discount', `- Rs. ${formatInrExact(inv.discount)}`);
+    row('Taxable amount', `Rs. ${formatInrExact(inv.taxableAmount)}`);
     if (inv.applyGst) {
-      if (inv.isInterState) row('IGST', `Rs. ${formatInr(inv.igst)}`);
+      if (inv.isInterState) row('IGST', `Rs. ${formatInrExact(inv.igst)}`);
       else {
-        row('CGST', `Rs. ${formatInr(inv.cgst)}`);
-        row('SGST', `Rs. ${formatInr(inv.sgst)}`);
+        row('CGST', `Rs. ${formatInrExact(inv.cgst)}`);
+        row('SGST', `Rs. ${formatInrExact(inv.sgst)}`);
       }
     }
     doc.moveTo(tx, y).lineTo(40 + W, y).lineWidth(1).strokeColor(BRAND.green).stroke();
     y += 6;
-    if (moneyNumber(inv.roundOff) > 0) row('Round off', `+ Rs. ${formatInr(inv.roundOff)}`);
+    if (moneyNumber(inv.roundOff) > 0) row('Round off', `+ Rs. ${formatInrExact(inv.roundOff)}`);
     row('Grand Total', `Rs. ${formatInr(inv.grandTotal)}`, true, BRAND.blue);
     row('Amount paid', `Rs. ${formatInr(inv.amountPaid)}`);
     row('Balance due', `Rs. ${formatInr(inv.balanceDue)}`, true, moneyNumber(inv.balanceDue) > 0 ? '#C2410C' : BRAND.green);
@@ -279,7 +279,7 @@ export class DocumentService {
       if (ri % 2 === 1) doc.rect(36, y, W, 18).fill(BRAND.soft);
       columns.forEach((c, i) => {
         const v = r[c.key];
-        const s = c.money ? formatInr(Number(v ?? 0)) : v === null || v === undefined ? '' : String(v);
+        const s = c.money ? formatInrExact(Number(v ?? 0)) : v === null || v === undefined ? '' : String(v);
         doc.font('Times-Roman').fontSize(8).fillColor(BRAND.navy).text(s, 36 + i * cw + 4, y + 5, { width: cw - 8, align: c.money ? 'right' : 'left', lineBreak: false, ellipsis: true });
       });
       y += 18;

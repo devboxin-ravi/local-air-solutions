@@ -11,7 +11,7 @@ import { useLedgerCustomers, usePaymentActions } from '@/hooks/useFinance';
 import { useListState } from '@/hooks/useListState';
 import { useAuth } from '@/hooks/useAuth';
 import { ROUTES } from '@/constants/routes';
-import { cn, formatDate, formatMoney } from '@/lib/utils';
+import { cn, formatDate, formatMoneyExact } from '@/lib/utils';
 import type { LedgerCustomerRow } from '@/types';
 import { Field, LoadingBlock, PageHeader } from '@/components/common';
 import { useFormErrors } from '@/hooks/useFormErrors';
@@ -58,13 +58,13 @@ export default function LedgerPage() {
     { key: 'customer', header: 'Customer', cell: (r) => <div><p className="font-semibold text-brand-navy">{r.fullName}</p><p className="text-xs text-muted-foreground">{r.customerCode}</p></div> },
     { key: 'mobile', header: 'Mobile', cell: (r) => r.mobile },
     { key: 'branch', header: 'Branch', cell: (r) => r.branchName ?? <span className="text-muted-foreground">Not assigned</span> },
-    { key: 'debit', header: 'Total billed', align: 'right', cell: (r) => <span className="num">{formatMoney(r.totalDebit)}</span> },
-    { key: 'credit', header: 'Total paid', align: 'right', cell: (r) => <span className="num">{formatMoney(r.totalCredit)}</span> },
+    { key: 'debit', header: 'Total billed', align: 'right', cell: (r) => <span className="num">{formatMoneyExact(r.totalDebit)}</span> },
+    { key: 'credit', header: 'Total paid', align: 'right', cell: (r) => <span className="num">{formatMoneyExact(r.totalCredit)}</span> },
     {
       key: 'balance',
       header: 'Balance',
       align: 'right',
-      cell: (r) => <span className={cn('num font-bold', r.balance > 0 ? 'text-red-600' : r.balance < 0 ? 'text-emerald-600' : 'text-slate-500')}>{formatMoney(r.balance)}</span>,
+      cell: (r) => <span className={cn('num font-bold', r.balance > 0 ? 'text-red-600' : r.balance < 0 ? 'text-emerald-600' : 'text-slate-500')}>{formatMoneyExact(r.balance)}</span>,
     },
     { key: 'last', header: 'Last entry', cell: (r) => (r.lastEntry ? formatDate(r.lastEntry) : '—') },
     { key: 'go', header: '', align: 'right', cell: (r) => <Button size="sm" variant="soft" onClick={(e) => { e.stopPropagation(); openLedger(r); }}><BookOpen /> Ledger</Button> },

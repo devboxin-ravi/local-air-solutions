@@ -38,6 +38,7 @@ abstract class ApiConstants {
   static const String meInvoices = '/me/invoices';
   static String meInvoice(int id) => '/me/invoices/$id';
   static const String mePayments = '/me/payments';
+  static const String meCashPayment = '/me/payments/cash';
   static const String meUpiPayment = '/me/payments/upi';
   static const String meRazorpayOrder = '/me/payments/razorpay/order';
   static const String meRazorpayVerify = '/me/payments/razorpay/verify';
