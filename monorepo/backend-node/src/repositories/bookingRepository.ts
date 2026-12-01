@@ -183,6 +183,11 @@ export class BookingRepository {
     return db.jobAttachment.createMany({ data });
   }
 
+  /** Removes a photo only if this user added it to this booking. Returns how many were removed. */
+  async deleteOwnAttachment(id: number, bookingId: number, uploadedById: number, db: Db = prisma) {
+    return (await db.jobAttachment.deleteMany({ where: { id, bookingId, uploadedById } })).count;
+  }
+
   listAttachments(bookingId: number, db: Db = prisma) {
     return db.jobAttachment.findMany({ where: { bookingId }, orderBy: { createdAt: 'asc' } });
   }

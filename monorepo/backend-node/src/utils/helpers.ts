@@ -20,6 +20,9 @@ export const moneyNumber = (v: MoneyInput | null | undefined): number => Number(
 /** Whole rupees, always up: 824.82 → 825. The tolerance keeps float noise (883.0000001) from adding a rupee. */
 export const ceilRupee = (v: MoneyInput): number => Math.ceil(moneyNumber(v) - 1e-9) || 0;
 
+/** Shortens generated text (a prefix plus what someone typed) to its database column. */
+export const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
 /** Amounts people pay or read: whole rupees, rounded up. */
 export const formatInr = (v: MoneyInput): string => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(ceilRupee(v));
 

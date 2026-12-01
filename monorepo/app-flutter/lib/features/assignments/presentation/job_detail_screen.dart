@@ -16,6 +16,7 @@ import '../../../shared/themes/app_theme.dart';
 import '../../../shared/widgets/app_widgets.dart';
 import '../../bookings/presentation/booking_widgets.dart';
 import '../../catalog/presentation/catalog_providers.dart';
+import '../../auth/presentation/auth_provider.dart';
 import '../domain/job_entities.dart';
 import 'collect_payment_card.dart';
 import 'job_extra_cards.dart';
@@ -101,6 +102,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   Widget _body(BuildContext context, Job job) {
     final t = Theme.of(context).textTheme;
     final canEdit = BookingStatus.active.contains(job.status) && job.status != BookingStatus.assigned;
+    final userId = ref.watch(sessionUserIdProvider);
     return ListView(padding: const EdgeInsets.all(Space.page), children: [
       Row(children: [Expanded(child: Text(job.number, style: t.bodySmall?.copyWith(fontWeight: FontWeight.w700))), StatusBadge(job.status, large: true)]),
       const SizedBox(height: Space.sm),
@@ -160,14 +162,27 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
           if (job.photos.isEmpty) Text('No photos yet.', style: t.bodyMedium),
           if (job.photos.isNotEmpty)
             SizedBox(
-              height: 96,
+              height: 104,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: job.photos.length,
                 separatorBuilder: (_, __) => const SizedBox(width: Space.sm),
                 itemBuilder: (_, i) => Stack(children: [
-                  ClipRRect(borderRadius: BorderRadius.circular(Radii.md), child: Image.network(AppConfig.assetUrl(job.photos[i].path), width: 96, height: 96, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 96, color: AppColors.border))),
-                  Positioned(left: 4, top: 4, child: StatusBadge(job.photos[i].kind)),
+                  ClipRRect(borderRadius: BorderRadius.circular(Radii.md), child: Image.network(AppConfig.assetUrl(job.photos[i].path), width: 104, height: 104, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 104, height: 104, color: AppColors.border))),
+                  Positioned(left: 4, bottom: 4, child: StatusBadge(job.photos[i].kind)),
+                  if (canEdit && job.photos[i].uploadedBy == userId)
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      child: IconButton(
+                        tooltip: JobPhotoTexts.remove,
+                        onPressed: _busy ? null : () => _removePhoto(job, job.photos[i]),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                        // A large touch area around a small, readable cross.
+                        icon: const CircleAvatar(radius: 13, backgroundColor: AppColors.red, child: Icon(Icons.close_rounded, size: 17, color: Colors.white)),
+                      ),
+                    ),
                 ]),
               ),
             ),
@@ -208,10 +223,49 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     );
   }
 
+  Future<void> _removePhoto(Job job, JobPhoto photo) async {
+    if (!await confirmDialog(context, title: JobPhotoTexts.removeTitle, message: JobPhotoTexts.removeMessage, confirm: 'Remove', destructive: true) || !mounted) return;
+    await _run(() => _actions.removePhoto(job.id, photo.id), success: JobPhotoTexts.removed);
+  }
+
   Future<void> _pickPhotos(Job job, String kind) async {
-    final files = await ImagePicker().pickMultiImage(imageQuality: Limits.imageQuality, maxWidth: Limits.imageMaxWidth, limit: Limits.maxPhotos);
-    if (files.isEmpty) return;
-    await _run(() => _actions.uploadPhotos(job.id, kind, files.map((f) => f.path).toList()), success: 'Photos uploaded');
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.sm), child: Text(JobPhotoTexts.addTitle(Fmt.humanize(kind)), style: Theme.of(c).textTheme.titleLarge)),
+          ListTile(
+            leading: const IconBox(Icons.photo_camera_outlined, size: 44),
+            title: const Text(JobPhotoTexts.camera, style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text(JobPhotoTexts.cameraHint),
+            onTap: () => Navigator.pop(c, ImageSource.camera),
+          ),
+          ListTile(
+            leading: const IconBox(Icons.photo_library_outlined, size: 44, color: AppColors.greenDark, background: AppColors.greenSoft),
+            title: const Text(JobPhotoTexts.gallery, style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text(JobPhotoTexts.galleryHint),
+            onTap: () => Navigator.pop(c, ImageSource.gallery),
+          ),
+          const SizedBox(height: Space.md),
+        ]),
+      ),
+    );
+    if (source == null || !mounted) return;
+    final List<String> paths;
+    try {
+      if (source == ImageSource.camera) {
+        final photo = await ref.read(photoPickerProvider)(source);
+        paths = [if (photo != null) photo];
+      } else {
+        paths = await ref.read(galleryPickerProvider)();
+      }
+    } on PlatformException catch (e) {
+      // e.g. camera permission refused
+      if (mounted) showAppSnack(context, e.message ?? Messages.genericError, error: true);
+      return;
+    }
+    if (paths.isEmpty || !mounted) return;
+    await _run(() => _actions.uploadPhotos(job.id, kind, paths), success: 'Photos uploaded');
   }
 
   Future<void> _addNote(Job job) async {
@@ -228,33 +282,47 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   }
 
   Future<void> _complete(Job job) async {
+    // The customer may have paid, or the office verified it, since this page was opened.
+    ref.invalidate(jobPaymentProvider(job.id));
     final performed = {for (final i in job.items) i.id: true};
     final note = TextEditingController();
     final otp = TextEditingController();
     final form = GlobalKey<FormState>();
+    var missingWork = false;
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       builder: (c) => StatefulBuilder(
         builder: (c, setSheet) => Padding(
           padding: EdgeInsets.fromLTRB(Space.page, 0, Space.page, MediaQuery.viewInsetsOf(c).bottom + Space.page),
-          child: Form(key: form, autovalidateMode: AutovalidateMode.onUserInteractionIfError, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child: SingleChildScrollView(child: Form(key: form, autovalidateMode: AutovalidateMode.onUserInteractionIfError, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('Complete job', style: Theme.of(c).textTheme.titleLarge),
             const SizedBox(height: Space.md),
+            JobPaymentStatusView(jobId: job.id),
+            const SizedBox(height: Space.md),
             if (job.items.isNotEmpty) Text('Work performed', style: Theme.of(c).textTheme.titleSmall),
-            ...job.items.map((i) => CheckboxListTile(contentPadding: EdgeInsets.zero, value: performed[i.id], onChanged: (v) => setSheet(() => performed[i.id] = v ?? false), title: Text('${i.name} × ${i.quantity}'))),
-            TextFormField(controller: note, minLines: 2, maxLines: 4, maxLength: Limits.notesMax, decoration: const InputDecoration(labelText: 'Completion note')),
-            const SizedBox(height: Space.sm),
-            TextFormField(controller: otp, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], maxLength: Limits.otpLength, decoration: const InputDecoration(labelText: 'Customer confirmation code (if asked)', counterText: ''), validator: Validators.optionalOtp),
+            ...job.items.map((i) => CheckboxListTile(contentPadding: EdgeInsets.zero, value: performed[i.id], onChanged: (v) => setSheet(() {
+                          performed[i.id] = v ?? false;
+                          missingWork = false;
+                        }), title: Text('${i.name} × ${i.quantity}'))),
+            if (missingWork) Padding(padding: const EdgeInsets.only(bottom: Space.sm), child: Text(JobFormTexts.pickWork, style: Theme.of(c).textTheme.bodyMedium?.copyWith(color: AppColors.red))),
+            TextFormField(controller: note, minLines: 2, maxLines: 4, maxLength: Limits.notesMax, decoration: const InputDecoration(labelText: 'Completion note'), validator: Validators.length(0, Limits.notesMax)),
+            if (job.needsCompletionCode) ...[
+              const SizedBox(height: Space.sm),
+              TextFormField(controller: otp, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], maxLength: Limits.otpLength, decoration: const InputDecoration(labelText: 'Customer confirmation code *', counterText: ''), validator: Validators.otp),
+            ],
             const SizedBox(height: Space.md),
             PrimaryButton(
               label: 'Mark as completed',
               color: AppColors.greenDark,
               onPressed: () {
-                if (form.currentState!.validate()) Navigator.pop(c, true);
+                final valid = form.currentState!.validate();
+                // Nothing ticked would be recorded as everything done.
+                if (performed.isNotEmpty && !performed.containsValue(true)) return setSheet(() => missingWork = true);
+                if (valid) Navigator.pop(c, true);
               },
             ),
-          ])),
+          ]))),
         ),
       ),
     );

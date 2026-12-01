@@ -13,8 +13,8 @@ import { uploadFiles } from '../../middleware/upload';
 import { UploadRules } from '../../constants';
 import { idParams, listQuery, name, optionalEmail, optionalMobile } from '../../validations/common';
 import { addressInput } from '../../validations/auth';
-import { bookingCancelSchema, bookingCreateSchema, bookingListQuery, noteSchema, techCompleteSchema, techJobsQuery, techRespondSchema, techStatusSchema, techExtraWorkSchema, techFindingSchema, techItemParams } from '../../validations/operations';
-import { amcListQuery, cashSubmitSchema, customerUpiSubmitSchema, invoiceListQuery, jobCollectSchema, ledgerQuery, paymentListQuery, razorpayOrderSchema, razorpayVerifySchema, reminderListQuery } from '../../validations/finance';
+import { bookingCancelSchema, bookingCreateSchema, bookingListQuery, noteSchema, attachmentKindSchema, techCompleteSchema, techJobsQuery, techRespondSchema, techStatusSchema, techExtraWorkSchema, techFindingSchema, techItemParams } from '../../validations/operations';
+import { amcListQuery, customerUpiSubmitSchema, invoiceListQuery, jobCollectSchema, ledgerQuery, paymentListQuery, razorpayOrderSchema, razorpayVerifySchema, reminderListQuery } from '../../validations/finance';
 import * as eng from '../../controllers/engagementController';
 
 // ─── Customer ───
@@ -40,7 +40,6 @@ c.get('/invoices/:id', validate({ params: idParams }), fin.getInvoice);
 c.get('/invoices/:id/pdf', validate({ params: idParams }), fin.invoicePdf);
 c.get('/payments', validate({ query: paymentListQuery }), fin.listPayments);
 c.post('/payments/upi', uploadFiles('payments', 'proof', UploadRules.IMAGE_MIME_TYPES, 1), validate({ body: customerUpiSubmitSchema }), fin.submitUpiPayment);
-c.post('/payments/cash', uploadFiles('payments', 'proof', UploadRules.IMAGE_MIME_TYPES, 1), validate({ body: cashSubmitSchema }), fin.submitCashPayment);
 c.post('/payments/razorpay/order', validate({ body: razorpayOrderSchema }), fin.createRazorpayOrder);
 c.post('/payments/razorpay/verify', validate({ body: razorpayVerifySchema }), fin.verifyRazorpay);
 c.get('/ledger', validate({ query: ledgerQuery }), me.myLedger);
@@ -59,12 +58,13 @@ t.post('/jobs/:id/respond', validate({ params: idParams, body: techRespondSchema
 t.post('/jobs/:id/status', validate({ params: idParams, body: techStatusSchema }), ops.techStatus);
 t.post('/jobs/:id/complete', validate({ params: idParams, body: techCompleteSchema }), ops.techComplete);
 t.get('/jobs/:id/payment', validate({ params: idParams }), fin.jobPaymentInfo);
-t.post('/jobs/:id/payment', validate({ params: idParams, body: jobCollectSchema }), fin.collectJobPayment);
+t.post('/jobs/:id/payment', uploadFiles('payments', 'proof', UploadRules.IMAGE_MIME_TYPES, 1), validate({ params: idParams, body: jobCollectSchema }), fin.collectJobPayment);
 t.post('/jobs/:id/notes', validate({ params: idParams, body: noteSchema }), ops.techNote);
 t.post('/jobs/:id/extra-work', validate({ params: idParams, body: techExtraWorkSchema }), ops.techExtraWork);
 t.delete('/jobs/:id/extra-work/:itemId', validate({ params: techItemParams }), ops.techRemoveExtra);
 t.post('/jobs/:id/findings', validate({ params: idParams, body: techFindingSchema }), ops.techFinding);
-t.post('/jobs/:id/photos', validate({ params: idParams }), uploadFiles('jobs', 'files', UploadRules.IMAGE_MIME_TYPES), ops.techPhotos);
+t.post('/jobs/:id/photos', validate({ params: idParams }), uploadFiles('jobs', 'files', UploadRules.IMAGE_MIME_TYPES), validate({ body: attachmentKindSchema }), ops.techPhotos);
+t.delete('/jobs/:id/photos/:itemId', validate({ params: techItemParams }), ops.techRemovePhoto);
 t.get('/history', validate({ query: listQuery }), (req, res, next) => {
   req.query = { ...req.query, scope: 'history' } as never;
   ops.techJobs(req, res, next);

@@ -13,15 +13,14 @@ import {
   NumberPrefixes,
   PaymentPolicies,
   SLOT_HOLDING_STATUSES,
-  SLOT_TO_BE_CONFIRMED,
-} from '../constants';
+  SLOT_TO_BE_CONFIRMED, Limits } from '../constants';
 import { BookingRepository } from '../repositories/bookingRepository';
 import { CustomerRepository } from '../repositories/customerRepository';
 import { UserRepository } from '../repositories/userRepository';
 import { Db, nextSequence, runInTransaction } from '../repositories/db';
 import type { AuthUser, RequestMeta, UploadedFileInfo } from '../models';
 import { BusinessRuleError, ForbiddenError, NotFoundError, ValidationError } from '../utils/errors';
-import { formatDisplayDate, formatDocNumber, moneyNumber, parseDateOnly, round2, todayDateOnly, toPageMeta, toPageParams } from '../utils/helpers';
+import { clip, formatDisplayDate, formatDocNumber, moneyNumber, parseDateOnly, round2, toPageMeta, toPageParams, todayDateOnly } from '../utils/helpers';
 import type { BookingCreateInput, BookingListQuery } from '../validations/operations';
 import { assertBranchAccess, resolveBranchScope } from './accessControl';
 import { CatalogService } from './catalogService';
@@ -73,6 +72,7 @@ export class BookingService {
       ...(branchId ? { branchId } : {}),
       ...(statuses ? { status: { in: statuses } } : {}),
       ...(q.bookingType ? { bookingType: q.bookingType } : {}),
+      ...(q.source ? { source: q.source } : {}),
       ...(q.customerId ? { customerId: q.customerId } : {}),
       ...(q.serviceId ? { items: { some: { serviceId: q.serviceId } } } : {}),
       ...(q.staffId ? { assignments: { some: { staffId: q.staffId, isCurrent: true } } } : {}),
@@ -230,7 +230,7 @@ export class BookingService {
       await this.repo.closeCurrentAssignments(booking.id, 'CANCELLED', db);
     }
     await this.repo.update(booking.id, data, db);
-    await this.repo.addStatusHistory({ bookingId: booking.id, fromStatus: booking.status, toStatus: to, note: note ?? null, actorUserId: actorId }, db);
+    await this.repo.addStatusHistory({ bookingId: booking.id, fromStatus: booking.status, toStatus: to, note: note ? clip(note, Limits.NOTES_MAX) : null, actorUserId: actorId }, db);
   }
 
   async notifyStatus(bookingId: number, status: BookingStatus): Promise<void> {
@@ -378,6 +378,7 @@ export class BookingService {
       scheduledTime: b.scheduledTime,
       estimatedTotal: moneyNumber(b.estimatedTotal),
       paymentStatus: b.paymentStatus,
+      paymentMethod: b.paymentMethod,
       items: b.items,
       address: b.addressSnapshot,
       timeline: b.statusHistory.map((h) => ({ status: h.toStatus, at: h.createdAt, note: h.note })),

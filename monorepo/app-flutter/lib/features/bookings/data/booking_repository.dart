@@ -20,6 +20,8 @@ BookingSummary bookingSummaryFromJson(Map<String, dynamic> j) {
     scheduledTime: j['scheduledTime'] as String?,
     estimatedTotal: Fmt.toNum(j['estimatedTotal']),
     title: title,
+    paymentMethod: j['paymentMethod'] as String?,
+    amountDue: j['amountDue'] == null ? null : Fmt.toNum(j['amountDue']),
     technicianName: assignments.isNotEmpty ? ((assignments.first as Map)['staff'] as Map?)?['user']?['name'] as String? : null,
   );
 }
@@ -28,8 +30,9 @@ class BookingRepository {
   BookingRepository({ApiClient? client}) : _api = client ?? ApiClient.instance;
   final ApiClient _api;
 
-  Future<PagedResult<BookingSummary>> myBookings({String? status, int page = 1}) =>
-      _api.getPage(ApiConstants.meBookings, query: {'status': status, 'page': page, 'pageSize': 20, 'sortBy': 'createdAt', 'sortOrder': 'desc'}, item: bookingSummaryFromJson);
+  /// [scheduledOn] (yyyy-MM-dd) keeps only visits on that date.
+  Future<PagedResult<BookingSummary>> myBookings({String? status, String? scheduledOn, int page = 1}) =>
+      _api.getPage(ApiConstants.meBookings, query: {'status': status, if (scheduledOn != null) ...{'dateField': 'scheduledDate', 'from': scheduledOn, 'to': scheduledOn}, 'page': page, 'pageSize': 20, 'sortBy': 'createdAt', 'sortOrder': 'desc'}, item: bookingSummaryFromJson);
 
   Future<BookingDetail> detail(int id) => _api.get(ApiConstants.meBooking(id), parse: (d) {
         final j = d as Map<String, dynamic>;

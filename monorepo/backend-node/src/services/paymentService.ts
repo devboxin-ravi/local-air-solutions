@@ -32,6 +32,30 @@ import { calculateInvoice } from './invoiceService';
 /** Booking states in which the technician may take payment. */
 const COLLECTABLE_STATUSES = ['IN_PROGRESS', 'COMPLETED'];
 
+/** A customer pays online while booking, up to the moment the work starts; later the technician collects. */
+const PREPAYABLE_STATUSES = ['PENDING_PAYMENT', 'PAYMENT_VERIFICATION', 'CONFIRMED', 'RESCHEDULED', 'ASSIGNED', 'ACCEPTED', 'ON_THE_WAY', 'ARRIVED'];
+const ONLINE_METHODS: Array<PaymentMethod | null> = ['UPI_MANUAL', 'RAZORPAY'];
+const CLOSED_STATUSES = ['CANCELLED', 'REJECTED'];
+
+/** Reference kept on a rejected payment once the same one is submitted again. */
+const rejectedReference = (reference: string, paymentNumber: string) => `${reference} (rejected ${paymentNumber})`;
+
+/** The parts of a booking its bill is worked out from. */
+interface BillableBooking {
+  id: number;
+  items: Array<{ serviceId: number; serviceName: string; quantity: number; unitPrice: Prisma.Decimal; gstRate: Prisma.Decimal }>;
+}
+
+type PaymentSource = 'CUSTOMER_APP' | 'TECHNICIAN_APP' | 'ADMIN_PANEL' | 'GATEWAY';
+
+/** Where a payment was entered, from who entered it. Null when that is not known. */
+export function paymentSource(method: PaymentMethod, creator?: { userType: string; staffProfile: { isTechnician: boolean } | null }): PaymentSource | null {
+  if (method === 'RAZORPAY') return 'GATEWAY';
+  if (!creator) return null;
+  if (creator.userType === 'CUSTOMER') return 'CUSTOMER_APP';
+  return creator.userType === 'STAFF' && creator.staffProfile?.isTechnician ? 'TECHNICIAN_APP' : 'ADMIN_PANEL';
+}
+
 interface PaymentTarget {
   customerId: number;
   invoiceId?: number | null;
@@ -84,7 +108,20 @@ export class PaymentService {
       ...(q.search ? { OR: [{ paymentNumber: { contains: q.search } }, { referenceNumber: { contains: q.search } }, { customer: { fullName: { contains: q.search } } }] } : {}),
     };
     const { items, total } = await this.repo.listPayments(where, p.skip, p.take);
-    return { items, meta: toPageMeta(p, total) };
+    return { items: isCustomer ? items : await this.withCollection(items), meta: toPageMeta(p, total) };
+  }
+
+  /** Adds who collected each payment and where it was entered (customer app, technician app, admin panel, gateway). */
+  private async withCollection<T extends { method: PaymentMethod; createdById: number | null; receivedBy: string | null; customer: { fullName: string } }>(payments: T[]) {
+    const ids = [...new Set(payments.flatMap((p) => (p.createdById ? [p.createdById] : [])))];
+    const creators = new Map((ids.length ? await this.repo.findPaymentCreators(ids) : []).map((u) => [u.id, u]));
+    return payments.map((p) => {
+      const creator = p.createdById ? creators.get(p.createdById) : undefined;
+      const collectionSource = paymentSource(p.method, creator);
+      // Paid by the customer directly unless they named who took the money.
+      const self = collectionSource === 'CUSTOMER_APP' || collectionSource === 'GATEWAY' ? p.customer.fullName : null;
+      return { ...p, collectionSource, collectedBy: p.receivedBy ?? self ?? creator?.name ?? null };
+    });
   }
 
   async get(actor: AuthUser, id: number) {
@@ -130,27 +167,37 @@ export class PaymentService {
     return b;
   }
 
+  /** Total of a booking's bill before it is issued: its draft (which may have been edited, e.g. GST removed), else its services with GST. */
+  private async billTotal(booking: BillableBooking, db?: Db) {
+    const draft = await this.repo.findDraftForBooking(booking.id, db);
+    if (draft) return moneyNumber(draft.grandTotal);
+    const gst = await this.settings.gst(db);
+    return calculateInvoice(
+      booking.items.map((i) => ({ serviceId: i.serviceId, description: i.serviceName, quantity: i.quantity, rate: moneyNumber(i.unitPrice), gstRate: moneyNumber(i.gstRate) })),
+      { applyGst: gst.enabled, isInterState: false, discount: 0, isFreeService: false },
+    ).grandTotal;
+  }
+
   /**
    * What is still to be collected for a booking. Uses the invoice balance once it exists, otherwise the
    * bill the booking's services would produce (GST included). Unverified collections are subtracted.
    */
-  private async outstandingForBooking(booking: { id: number; items: Array<{ serviceId: number; serviceName: string; quantity: number; unitPrice: Prisma.Decimal; gstRate: Prisma.Decimal }> }, db?: Db) {
+  private async outstandingForBooking(booking: BillableBooking, db?: Db) {
     const invoice = await this.repo.findActiveInvoiceForBooking(booking.id, db);
     let due: number;
     if (invoice) due = moneyNumber(invoice.balanceDue);
     else {
-      // A bill waiting in For Invoice may have been edited (e.g. GST removed): its total wins.
-      const draft = await this.repo.findDraftForBooking(booking.id, db);
-      const gst = await this.settings.gst(db);
-      const bill = draft ? { grandTotal: moneyNumber(draft.grandTotal) } : calculateInvoice(
-        booking.items.map((i) => ({ serviceId: i.serviceId, description: i.serviceName, quantity: i.quantity, rate: moneyNumber(i.unitPrice), gstRate: moneyNumber(i.gstRate) })),
-        { applyGst: gst.enabled, isInterState: false, discount: 0, isFreeService: false },
-      );
-      const paid = await this.repo.sumVerifiedForBooking(booking.id, db);
-      due = bill.grandTotal - moneyNumber(paid._sum.amount ?? 0);
+      due = (await this.billTotal(booking, db)) - (await this.repo.sumVerifiedForBooking(booking.id, db));
     }
     const pending = moneyNumber((await (invoice ? this.repo.sumPendingForInvoice(invoice, db) : this.repo.sumPendingForBooking(booking.id, db)))._sum.amount ?? 0);
     return { invoice, pending, due: Math.max(0, ceilRupee(due - pending)) };
+  }
+
+  /** Booking tracking for the customer, with what they can still pay (GST included). */
+  async bookingTracking(actor: AuthUser, bookingId: number) {
+    const tracking = await this.bookingService.tracking(actor, bookingId);
+    const booking = CLOSED_STATUSES.includes(tracking.status) ? null : await this.bookingsRepo.findPlain(bookingId);
+    return { ...tracking, amountDue: booking ? (await this.outstandingForBooking(booking)).due : 0 };
   }
 
   async jobPaymentInfo(actor: AuthUser, bookingId: number) {
@@ -170,6 +217,8 @@ export class PaymentService {
         amount: moneyNumber(p.amount),
         status: p.status,
         rejectionReason: p.status === 'REJECTED' ? p.verificationNote : null,
+        // Paid in the customer app (while booking), not collected on the job.
+        byCustomer: p.method === 'RAZORPAY' || (p.createdById !== null && p.createdById === booking.customer.userId),
       })),
       canCollect: COLLECTABLE_STATUSES.includes(booking.status) && due > 0,
       upiEnabled: cfg.upiEnabled && upi.accounts.length > 0,
@@ -180,10 +229,10 @@ export class PaymentService {
   }
 
   /** The technician's entry stays pending until an admin verifies it. The amount is computed here. */
-  async collectOnJob(actor: AuthUser, bookingId: number, input: { method: 'UPI_MANUAL' | 'CASH'; account?: number; referenceNumber?: string | null }, idempotencyKey: string | undefined, meta: RequestMeta) {
+  async collectOnJob(actor: AuthUser, bookingId: number, input: { method: 'UPI_MANUAL' | 'CASH'; account?: number; amount?: number; referenceNumber?: string | null }, proofPath: string | null, idempotencyKey: string | undefined, meta: RequestMeta) {
     const booking = await this.ownJob(actor, bookingId);
     if (idempotencyKey) {
-      const existing = await this.repo.findPaymentByIdempotencyKey(idempotencyKey);
+      const existing = await this.earlierSubmission(actor, idempotencyKey);
       if (existing) return existing;
     }
     if (!COLLECTABLE_STATUSES.includes(booking.status)) throw new BusinessRuleError('Payment can be collected once the work has started.');
@@ -196,6 +245,9 @@ export class PaymentService {
       await this.repo.lockBooking(booking.id, tx);
       const { invoice, due } = await this.outstandingForBooking(booking, tx);
       if (due <= 0) throw new BusinessRuleError('Nothing is due on this job.');
+      // Extra work or another payment may have changed the bill after the technician saw it.
+      if (input.amount !== undefined && input.amount !== due) throw new BusinessRuleError(ErrorMessages.PAYMENT_AMOUNT_CHANGED);
+      await this.releaseReference(input.method, reference, tx);
       const created = await this.repo.createPayment(
         {
           paymentNumber: await this.newPaymentNumber(tx),
@@ -205,6 +257,7 @@ export class PaymentService {
           method: input.method,
           amount: due,
           referenceNumber: reference,
+          proofPath,
           idempotencyKey: idempotencyKey ?? null,
           createdById: actor.id,
           receivedBy: actor.name,
@@ -227,6 +280,8 @@ export class PaymentService {
       if (!inv || inv.customerId !== t.customerId) throw new ValidationError('Invoice does not belong to this customer');
       if (inv.status === 'CANCELLED') throw new BusinessRuleError(ErrorMessages.INVOICE_CANCELLED);
       if (inv.status === 'DRAFT') throw new BusinessRuleError(ErrorMessages.DRAFT_NOT_ISSUED);
+      // Ids sent along must be the invoice's own: verifying the payment updates that booking / AMC too.
+      if ((t.bookingId && t.bookingId !== inv.bookingId) || (t.amcContractId && t.amcContractId !== inv.amcContractId)) throw new ValidationError(ErrorMessages.PAYMENT_TARGET_MISMATCH);
       return { invoice: inv };
     }
     if (t.bookingId) {
@@ -238,6 +293,31 @@ export class PaymentService {
       if (!a || a.customerId !== t.customerId) throw new ValidationError('AMC does not belong to this customer');
     }
     return { invoice: null };
+  }
+
+  /** Customers only pay for a booking they chose to pay online; invoices and pay-after-service jobs are collected by staff. */
+  private async assertCustomerMayPay(t: PaymentTarget) {
+    if (!t.bookingId || t.invoiceId || t.amcContractId) throw new BusinessRuleError(ErrorMessages.PAYMENT_ONLY_AT_BOOKING);
+    await this.validateTarget(t);
+    const b = await this.bookingsRepo.findPlain(t.bookingId);
+    if (!b || !PREPAYABLE_STATUSES.includes(b.status)) throw new BusinessRuleError(ErrorMessages.PAYMENT_BOOKING_CLOSED);
+    if (b.status !== 'PENDING_PAYMENT' && !ONLINE_METHODS.includes(b.paymentMethod)) throw new BusinessRuleError(ErrorMessages.PAYMENT_AFTER_SERVICE);
+    return b.id;
+  }
+
+  /** The payment a retried request already created; a key never reveals someone else's payment. */
+  private async earlierSubmission(actor: AuthUser, key: string) {
+    const existing = await this.repo.findPaymentByIdempotencyKey(key);
+    if (existing && existing.createdById !== actor.id) throw new ConflictError(ErrorMessages.IDEMPOTENCY_KEY_REUSED);
+    return existing;
+  }
+
+  /** Frees a reference held by a rejected payment, which keeps it marked with its own number. */
+  private async releaseReference(method: PaymentMethod, reference: string | null | undefined, tx: Db) {
+    if (!reference) return;
+    for (const old of await this.repo.findRejectedByReference(method, reference, tx)) {
+      await this.repo.updatePayment(old.id, { referenceNumber: rejectedReference(reference, old.paymentNumber) }, tx);
+    }
   }
 
   private async newPaymentNumber(tx: Db) {
@@ -286,7 +366,7 @@ export class PaymentService {
     const bookingId = pmt.bookingId ?? (invoiceId ? (await this.repo.lockInvoice(invoiceId, tx))?.bookingId : null);
     if (bookingId) {
       const booking = await this.bookingsRepo.lockById(bookingId, tx);
-      if (booking) await this.repo.setBookingPaymentStatus(bookingId, await this.currentBookingPaymentStatus(bookingId, booking.estimatedTotal, tx), tx);
+      if (booking) await this.repo.setBookingPaymentStatus(bookingId, await this.currentBookingPaymentStatus(booking, tx), tx);
     }
     // AMC activation on payment.
     if (pmt.amcContractId) {
@@ -297,11 +377,12 @@ export class PaymentService {
   }
 
   /** Booking payment status from what is actually paid, e.g. after one of its payments is rejected. */
-  private async currentBookingPaymentStatus(bookingId: number, estimatedTotal: Prisma.Decimal, tx: Db) {
+  private async currentBookingPaymentStatus(booking: BillableBooking, tx: Db) {
+    const bookingId = booking.id;
     const invoice = await this.repo.findActiveInvoiceForBooking(bookingId, tx);
-    const paid = moneyNumber(invoice ? invoice.amountPaid : (await this.repo.sumVerifiedForBooking(bookingId, tx))._sum.amount ?? 0);
-    const draft = invoice ? null : await this.repo.findDraftForBooking(bookingId, tx);
-    const settled = invoice ? moneyNumber(invoice.balanceDue) <= 0 : paid > 0 && paid >= moneyNumber(draft?.grandTotal ?? estimatedTotal);
+    const paid = moneyNumber(invoice ? invoice.amountPaid : await this.repo.sumVerifiedForBooking(bookingId, tx));
+    const total = invoice ? 0 : await this.billTotal(booking, tx);
+    const settled = invoice ? moneyNumber(invoice.balanceDue) <= 0 : total > 0 && paid >= total;
     if (settled) return 'PAID' as const;
     const pending = moneyNumber((await (invoice ? this.repo.sumPendingForInvoice(invoice, tx) : this.repo.sumPendingForBooking(bookingId, tx)))._sum.amount ?? 0);
     if (pending > 0) return 'PENDING_VERIFICATION' as const;
@@ -332,17 +413,11 @@ export class PaymentService {
       if (amount > Math.max(0, ceilRupee(balance - pending))) throw new BusinessRuleError(ErrorMessages.PAYMENT_AWAITING_VERIFICATION);
     } else if (t.bookingId) {
       const booking = await this.bookingsRepo.lockById(t.bookingId, tx);
-      if (!booking || moneyNumber(booking.estimatedTotal) <= 0) return;
-      const left = await this.bookingBalance(booking, tx);
-      if (amount > left + 0.001) throw new BusinessRuleError(left <= 0 ? ErrorMessages.PAYMENT_AWAITING_VERIFICATION : ErrorMessages.PAYMENT_EXCEEDS_BALANCE);
+      if (!booking) throw new NotFoundError('Booking');
+      if (moneyNumber(booking.estimatedTotal) <= 0) return;
+      const { due, pending } = await this.outstandingForBooking(booking, tx);
+      if (amount > due + 0.001) throw new BusinessRuleError(due > 0 ? ErrorMessages.PAYMENT_EXCEEDS_BALANCE : pending > 0 ? ErrorMessages.PAYMENT_AWAITING_VERIFICATION : ErrorMessages.PAYMENT_ALREADY_PAID);
     }
-  }
-
-  /** Prepaid amount still open on a booking without a bill. */
-  private async bookingBalance(booking: { id: number; estimatedTotal: Prisma.Decimal }, db?: Db) {
-    const paid = moneyNumber((await this.repo.sumVerifiedForBooking(booking.id, db))._sum.amount ?? 0);
-    const pending = moneyNumber((await this.repo.sumPendingForBooking(booking.id, db))._sum.amount ?? 0);
-    return Math.max(0, ceilRupee(moneyNumber(booking.estimatedTotal) - paid - pending));
   }
 
   private async notifyReceived(paymentId: number) {
@@ -361,7 +436,7 @@ export class PaymentService {
   /** Admin records a payment. Cash/bank entered by staff with approve permission are verified immediately. */
   async record(actor: AuthUser, input: PaymentTarget & { method: 'UPI_MANUAL' | 'CASH' | 'BANK_TRANSFER'; account?: number; receivedBy: string; amount: number; referenceNumber?: string | null; receivedAt?: string; note?: string | null }, idempotencyKey: string | undefined, meta: RequestMeta) {
     if (idempotencyKey) {
-      const existing = await this.repo.findPaymentByIdempotencyKey(idempotencyKey);
+      const existing = await this.earlierSubmission(actor, idempotencyKey);
       if (existing) return existing;
     }
     const customer = await this.customers.findById(input.customerId);
@@ -372,7 +447,8 @@ export class PaymentService {
     if (input.referenceNumber && (await this.repo.findPaymentByReference(input.method, input.referenceNumber))) throw new ConflictError(ErrorMessages.DUPLICATE_PAYMENT_REFERENCE);
 
     const pmt = await runInTransaction(async (tx) => {
-      if (input.invoiceId) await this.assertNotAlreadyCovered({ invoiceId: input.invoiceId }, input.amount, tx);
+      if (input.invoiceId || input.bookingId) await this.assertNotAlreadyCovered({ invoiceId: input.invoiceId, bookingId: input.bookingId }, input.amount, tx);
+      await this.releaseReference(input.method, input.referenceNumber, tx);
       const created = await this.repo.createPayment(
         {
           paymentNumber: await this.newPaymentNumber(tx),
@@ -404,23 +480,22 @@ export class PaymentService {
     const paymentSettings = await this.settings.payment();
     if (!paymentSettings.upiEnabled) throw new BusinessRuleError('UPI payments are currently disabled.');
     if (idempotencyKey) {
-      const existing = await this.repo.findPaymentByIdempotencyKey(idempotencyKey);
+      const existing = await this.earlierSubmission(actor, idempotencyKey);
       if (existing) return existing;
     }
     const target = { ...input, customerId: actor.customerId };
-    const { invoice } = await this.validateTarget(target);
-    // Paying an invoice also updates the booking it belongs to, so the customer sees one status.
-    const bookingId = input.bookingId ?? invoice?.bookingId ?? null;
+    const bookingId = await this.assertCustomerMayPay(target);
     if (await this.repo.findPaymentByReference('UPI_MANUAL', input.referenceNumber)) throw new ConflictError(ErrorMessages.DUPLICATE_PAYMENT_REFERENCE);
     const pmt = await runInTransaction(async (tx) => {
+      const current = await this.bookingsRepo.lockById(bookingId, tx);
+      if (!current || !PREPAYABLE_STATUSES.includes(current.status)) throw new BusinessRuleError(ErrorMessages.PAYMENT_BOOKING_CLOSED);
       await this.assertNotAlreadyCovered(input, input.amount, tx);
+      await this.releaseReference('UPI_MANUAL', input.referenceNumber, tx);
       const created = await this.repo.createPayment(
         {
           paymentNumber: await this.newPaymentNumber(tx),
           customerId: actor.customerId as number,
-          invoiceId: input.invoiceId ?? null,
           bookingId,
-          amcContractId: input.amcContractId ?? null,
           method: 'UPI_MANUAL',
           amount: input.amount,
           ...(await this.receipt('UPI_MANUAL', input.amount)),
@@ -431,50 +506,9 @@ export class PaymentService {
         },
         tx,
       );
-      if (bookingId) {
-        const b = await this.bookingsRepo.lockById(bookingId, tx);
-        if (b?.status === 'PENDING_PAYMENT') await this.bookingService.applyTransition(tx, b, 'PAYMENT_VERIFICATION', actor.id, `UPI ref ${input.referenceNumber} submitted`);
-        if (b) await this.bookingsRepo.update(b.id, { paymentStatus: 'PENDING_VERIFICATION', paymentMethod: 'UPI_MANUAL' }, tx);
-      }
-      return created;
-    });
-    return this.repo.findPayment(pmt.id);
-  }
-
-  /** Customer reports cash handed to the technician. It counts only after the office verifies it. */
-  async submitCash(actor: AuthUser, input: { invoiceId: number; amount: number; paidTo: string; paidOn: string; note?: string | null }, proofPath: string | null, idempotencyKey?: string) {
-    if (!actor.customerId) throw new BusinessRuleError(ErrorMessages.NO_CUSTOMER_PROFILE);
-    const customerId = actor.customerId;
-    if (!(await this.settings.payment()).cashEnabled) throw new BusinessRuleError(ErrorMessages.CASH_DISABLED);
-    if (idempotencyKey) {
-      const existing = await this.repo.findPaymentByIdempotencyKey(idempotencyKey);
-      if (existing) return existing;
-    }
-    const { invoiceId, amount } = input;
-    const paidOn = parseDateOnly(input.paidOn);
-    const { invoice } = await this.validateTarget({ customerId, invoiceId });
-    const bookingId = invoice?.bookingId ?? null;
-    const pmt = await runInTransaction(async (tx) => {
-      await this.assertNotAlreadyCovered({ invoiceId }, amount, tx);
-      const created = await this.repo.createPayment(
-        {
-          paymentNumber: await this.newPaymentNumber(tx),
-          customerId,
-          invoiceId,
-          bookingId,
-          method: 'CASH',
-          amount,
-          ...(await this.receipt('CASH', amount)),
-          receivedBy: input.paidTo,
-          receivedAt: paidOn,
-          proofPath,
-          idempotencyKey: idempotencyKey ?? null,
-          createdById: actor.id,
-          verificationNote: ['Cash submitted by customer', input.note].filter(Boolean).join(': '),
-        },
-        tx,
-      );
-      if (bookingId) await this.repo.setBookingPaymentStatus(bookingId, 'PENDING_VERIFICATION', tx);
+      const b = await this.bookingsRepo.lockById(bookingId, tx);
+      if (b?.status === 'PENDING_PAYMENT') await this.bookingService.applyTransition(tx, b, 'PAYMENT_VERIFICATION', actor.id, `UPI ref ${input.referenceNumber} submitted`);
+      if (b) await this.bookingsRepo.update(b.id, { paymentStatus: 'PENDING_VERIFICATION', paymentMethod: 'UPI_MANUAL' }, tx);
       return created;
     });
     return this.repo.findPayment(pmt.id);
@@ -499,7 +533,7 @@ export class PaymentService {
         if (locked.bookingId) {
           const b = await this.bookingsRepo.lockById(locked.bookingId, tx);
           if (b?.status === 'PAYMENT_VERIFICATION') await this.bookingService.applyTransition(tx, b, 'PENDING_PAYMENT', actor.id, `Payment rejected: ${note ?? ''}`);
-          if (b) await this.bookingsRepo.update(b.id, { paymentStatus: await this.currentBookingPaymentStatus(b.id, b.estimatedTotal, tx) }, tx);
+          if (b) await this.bookingsRepo.update(b.id, { paymentStatus: await this.currentBookingPaymentStatus(b, tx) }, tx);
         }
       }
     });
@@ -512,11 +546,18 @@ export class PaymentService {
     return this.repo.findPayment(id);
   }
 
+  /** Part refunds add up: together they can never exceed the payment. Returns what was left before this one. */
+  private async assertRefundable(p: { id: number; amount: Prisma.Decimal }, amount: number, db?: Db) {
+    const left = moneyNumber(moneyNumber(p.amount) - ((await this.repo.refundedByPayment([p.id], db)).get(p.id) ?? 0));
+    if (amount > left) throw new BusinessRuleError(ErrorMessages.REFUND_EXCEEDS_PAYMENT(formatInr(left)));
+    return left;
+  }
+
   /** Refund: append-only — ledger REFUND (debit) and invoice re-opened by the refunded amount. */
   async refund(actor: AuthUser, id: number, amount: number, reason: string, meta: RequestMeta) {
     const pmt = await this.get(actor, id);
     if (pmt.status !== 'VERIFIED') throw new BusinessRuleError('Only verified payments can be refunded.');
-    if (amount > moneyNumber(pmt.amount)) throw new BusinessRuleError('Refund exceeds payment amount.');
+    await this.assertRefundable(pmt, amount);
     if (pmt.method === 'RAZORPAY') {
       const gw = await this.repo.findGatewayTxnByPayment(id);
       if (gw?.gatewayPaymentId) await (await this.gateway()).payments.refund(gw.gatewayPaymentId, { amount: Math.round(amount * RazorpayConst.PAISE_PER_RUPEE) });
@@ -524,11 +565,11 @@ export class PaymentService {
     await runInTransaction(async (tx) => {
       const locked = await this.repo.lockPayment(id, tx);
       if (locked?.status !== 'VERIFIED') throw new BusinessRuleError(ErrorMessages.PAYMENT_ALREADY_PROCESSED);
-      if (amount >= moneyNumber(locked.amount)) await this.repo.updatePayment(id, { status: 'REFUNDED', verificationNote: reason }, tx);
+      const left = await this.assertRefundable(locked, amount, tx);
+      if (amount >= left) await this.repo.updatePayment(id, { status: 'REFUNDED', verificationNote: reason }, tx);
       if (locked.invoiceId) await this.invoices.unapplyPayment(tx, locked.invoiceId, amount);
       const bookingId = locked.bookingId ?? (locked.invoiceId ? (await this.repo.lockInvoice(locked.invoiceId, tx))?.bookingId : null);
       const booking = bookingId ? await this.bookingsRepo.lockById(bookingId, tx) : null;
-      if (booking) await this.repo.setBookingPaymentStatus(booking.id, await this.currentBookingPaymentStatus(booking.id, booking.estimatedTotal, tx), tx);
       await this.ledger.post(tx, {
         customerId: locked.customerId,
         entryType: 'REFUND',
@@ -539,6 +580,7 @@ export class PaymentService {
         debit: amount,
         createdById: actor.id,
       });
+      if (booking) await this.repo.setBookingPaymentStatus(booking.id, await this.currentBookingPaymentStatus(booking, tx), tx);
     });
     await this.settings.audit(actor, AuditActions.UPDATE, 'payment', id, null, { refund: amount, reason }, meta);
     return this.repo.findPayment(id);
@@ -572,7 +614,7 @@ export class PaymentService {
       const b = await this.bookingsRepo.findPlain(t.bookingId);
       if (!b || b.customerId !== t.customerId) throw new NotFoundError('Booking');
       const bill = await this.billFor({ bookingId: b.id });
-      return bill ? this.amountDue({ ...t, bookingId: null, invoiceId: bill.id }) : this.bookingBalance(b);
+      return bill ? this.amountDue({ ...t, bookingId: null, invoiceId: bill.id }) : (await this.outstandingForBooking(b)).due;
     }
     if (t.amcContractId) {
       const inv = await this.repo.findActiveInvoiceForAmc(t.amcContractId);
@@ -588,6 +630,7 @@ export class PaymentService {
     if (!paymentSettings.razorpayEnabled) throw new IntegrationDisabledError(ErrorMessages.RAZORPAY_DISABLED);
     if (!actor.customerId) throw new BusinessRuleError(ErrorMessages.NO_CUSTOMER_PROFILE);
     const target = { ...input, customerId: actor.customerId };
+    await this.assertCustomerMayPay(target);
     const amount = await this.amountDue(target);
     if (amount <= 0) throw new BusinessRuleError('Nothing to pay.');
     const order = await (await this.gateway()).orders.create({

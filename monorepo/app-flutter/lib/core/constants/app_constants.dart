@@ -90,17 +90,21 @@ abstract class Limits {
   static const int addressMax = 500;
   static const int descriptionMax = 2000;
   static const int notesMax = 1000;
-  static const int paymentNoteMax = 500;
   static const int reasonMin = 3;
+  static const int findingMax = 900;
+  static const int extraWorkNoteMax = 500;
+  static const int extraWorkServicesMax = 10;
+  static const int quantityMax = 50;
   static const int mobileLength = 10;
   static const int pincodeLength = 6;
   static const int landmarkMax = 200;
   static const int referenceMax = 35;
   static const int passwordMax = 128;
 
-  /// How far back a cash payment can be dated.
-  static const Duration cashDateRange = Duration(days: 90);
   static const int passwordMin = 8;
+
+  /// Longest that clean-up on the server may hold up a log out.
+  static const Duration logoutHookTimeout = Duration(seconds: 4);
   static const int otpLength = 6;
   static const int maxPhotos = 6;
   static const int imageQuality = 70;
@@ -130,6 +134,9 @@ abstract class BookingStatus {
   static const List<String> trackingSteps = [confirmed, assigned, onTheWay, arrived, inProgress, completed];
   static const List<String> active = [assigned, accepted, onTheWay, arrived, inProgress];
   static const List<String> upcoming = [pendingPayment, paymentVerification, confirmed, assigned, accepted, onTheWay, arrived, inProgress, rescheduled];
+  static const List<String> closed = [completed, cancelled, rejected];
+  /// Until the work starts the customer can still complete an online payment chosen while booking.
+  static const List<String> beforeWork = [pendingPayment, paymentVerification, confirmed, rescheduled, assigned, accepted, onTheWay, arrived];
   static const List<String> customerCancellable = [pendingPayment, paymentVerification, confirmed, assigned, accepted, rescheduled];
 }
 
@@ -169,13 +176,18 @@ abstract class PaymentState {
   static const String invoiceDraft = 'DRAFT';
   static const String invoiceCancelled = 'CANCELLED';
 
+  /// Invoice list only: the invoice is approved, its payment is still due or being verified.
+  static const String invoiceApproved = 'APPROVED';
+
   static const Map<String, String> labels = {
     unpaid: 'Payment Due',
-    pendingVerification: 'Verification Pending',
+    pendingVerification: 'Pending',
     partiallyPaid: 'Partly Paid',
     paid: 'Payment Done',
     verified: 'Payment Done',
+    invoiceApproved: 'Approved',
   };
+
   static const String doneNote = 'Payment received and verified. Thank you!';
   static const String pendingNote = 'Our team is verifying your payment.';
 
@@ -199,26 +211,144 @@ abstract class PaymentMethods {
 
   static const Map<String, String> labels = {razorpay: 'Online', upi: 'UPI', cash: 'Cash', bankTransfer: 'Bank transfer'};
 
+  /// Methods the customer pays with straight after booking.
+  static const List<String> payNow = [upi, razorpay];
+
+  static const String bookCash = 'Pay after service (cash/UPI to technician)';
+  static const String bookUpi = 'Pay now via UPI';
+  static const String bookOnline = 'Pay online now (card / UPI / net banking)';
+  static const String confirmBooking = 'Confirm booking';
+  static const String bookAndPay = 'Book & pay';
+  static const String gstLater = 'GST is added on the final invoice where applicable.';
+  static const String gstNow = 'GST, where applicable, is included in the amount you pay now.';
+
   static const String upiTitle = 'UPI';
   static const String upiHint = 'GPay, PhonePe, Paytm or any UPI app';
   static const String onlineTitle = 'Online payment';
   static const String onlineHint = 'Card, net banking or wallet, confirmed instantly';
-  static const String cashTitle = 'Cash';
-  static const String cashHint = 'Pay cash to the technician';
-  static const String cashNote = 'Give the cash first, then fill in these details. Our office verifies them and you will see Payment Done here.';
-  static const String cashFormTitle = 'Cash payment details';
-  static const String cashAmountLabel = 'Amount given (₹) *';
-  static const String cashPaidToLabel = 'Given to (technician / staff name) *';
-  static const String cashDateLabel = 'Date given *';
-  static const String cashNoteLabel = 'Receipt no. or note (optional)';
-  static const String cashPhotoLabel = 'Attach receipt photo (optional)';
+  static String payTechnician(String amount) => 'Pay $amount to the technician';
+  static String payOffice(String amount) => '$amount to be paid at our office';
+  static const String payTechnicianHint = 'By cash or UPI after the service. The technician records it and our office verifies it.';
+  static const String payOfficeHint = 'Please contact our office to pay this invoice.';
   static const String photoAttached = 'Photo attached';
-  static const String cashConfirmTitle = 'Cash given?';
-  static const String submitLabel = 'Submit for verification';
-  static const String submitted = 'Payment submitted. We’ll verify it shortly.';
   static const String noneAvailable = 'Online payment is not available right now. Please contact support.';
   static const String upiNotSet = 'Our UPI ID is not available yet. Please choose another method or contact support.';
   static const String noUpiApp = 'No UPI app found. Scan the QR or copy the UPI ID.';
+}
+
+/// Wording on the My bookings tab.
+abstract class BookingTabTexts {
+  static const String title = 'My bookings';
+  static const String subtitle = 'Track and manage your service visits';
+  static const String today = 'Today';
+  static const String upcoming = 'Upcoming';
+  static const String completed = 'Completed';
+  static const String todayEmpty = 'No bookings for today';
+  static const String todayEmptyHint = 'Visits scheduled for today appear here.';
+  static const String upcomingEmpty = 'No upcoming bookings';
+  static const String upcomingEmptyHint = 'Book a service and track it here.';
+  static const String completedEmpty = 'No completed bookings';
+  static const String completedEmptyHint = 'Completed and cancelled bookings appear here.';
+  static const String bookService = 'Book a service';
+}
+
+/// Wording on the technician's My jobs and Job history screens.
+abstract class JobTabTexts {
+  static const String title = 'My jobs';
+  static const String subtitle = 'Your assigned service visits';
+  static const String today = 'Today';
+  static const String upcoming = 'Upcoming';
+  static const String completed = 'Completed';
+  static const String todayEmpty = 'No jobs for today';
+  static const String upcomingEmpty = 'No upcoming jobs';
+  static const String completedEmpty = 'No completed jobs yet';
+  static const String historyTitle = 'Job history';
+  static const String historySubtitle = 'Completed and closed jobs';
+}
+
+/// Wording on the technician's dashboard and job cards.
+abstract class TechDashboardTexts {
+  static const String greeting = 'Hi';
+  static const String notifications = 'Notifications';
+  static const String todayProgress = 'Today’s progress';
+  static const String noJobsToday = 'No jobs scheduled for today';
+  static String progress(int done, int total) => '$done of $total done';
+  static String jobCount(int n) => n == 1 ? '1 job' : '$n jobs';
+  static const String emptyHint = 'New assignments appear here instantly.';
+  static const String call = 'Call customer';
+  static const String navigate = 'Navigate';
+  static const String jobDone = 'Job completed';
+  static const String noAction = 'No action needed';
+}
+
+/// What the technician is told about the customer's payment.
+abstract class JobPaymentTexts {
+  static const String paid = 'Customer has paid';
+  static String paidHint(String amount) => '$amount received and verified. Nothing to collect.';
+  static const String verifying = 'Payment made, verification pending';
+  static String verifyingHint(String amount) => '$amount is being verified by the office. Do not collect again.';
+  static const String partlyPaid = 'Partly paid';
+  static String partlyPaidHint(String received, String due) => '$received paid or being verified. Collect the remaining $due.';
+  static const String due = 'Payment not received';
+  static String dueHint(String amount) => 'Collect $amount from the customer.';
+  static const String byCustomer = 'Paid by customer in app';
+  static const String unavailable = 'Payment status could not be loaded.';
+}
+
+/// Payment photo the technician can attach to a UPI collection.
+abstract class PaymentPhotoTexts {
+  static const String hint = 'Payment photo (optional)';
+  static const String camera = 'Take photo';
+  static const String gallery = 'Upload';
+  static const String remove = 'Remove payment photo';
+}
+
+/// Form messages on the technician's job page.
+abstract class JobFormTexts {
+  static const String pickWork = 'Select the work that was performed.';
+  static const String tooManyServices = 'Add at most ${Limits.extraWorkServicesMax} services at a time.';
+}
+
+/// Wording for job photos.
+abstract class JobPhotoTexts {
+  static String addTitle(String kind) => 'Add $kind photo';
+  static const String camera = 'Take photo';
+  static const String cameraHint = 'Open the camera';
+  static const String gallery = 'Upload from gallery';
+  static const String galleryHint = 'Choose one or more photos';
+  static const String remove = 'Remove photo';
+  static const String removeTitle = 'Remove this photo?';
+  static const String removeMessage = 'It will be deleted from this job.';
+  static const String removed = 'Photo removed';
+}
+
+/// Job lists the API offers (mirrors the backend).
+abstract class JobScopes {
+  static const String today = 'today';
+  static const String active = 'active';
+  static const String history = 'history';
+}
+
+/// Wording on the sign-in screen.
+abstract class LoginTexts {
+  static const String title = 'Welcome back';
+  static const String subtitle = 'Sign in to book services or manage your jobs.';
+  static const String identifierLabel = 'Mobile number or email';
+  static const String passwordLabel = 'Password';
+  static const String passwordRequired = 'Enter your password';
+  static const String showPassword = 'Show password';
+  static const String hidePassword = 'Hide password';
+  static const String forgotPassword = 'Forgot password?';
+  static const String signIn = 'Sign in';
+  static const String newHere = 'New to Local Air Solutions?';
+  static const String createAccount = 'Create account';
+  static const String developedBy = 'Developed by - ';
+  static const String developerName = 'DeveloperBox AI Factory';
+  static const String otpTitle = 'Verify it’s you';
+  static const String otpSubtitle = 'Enter the 6-digit code we sent you.';
+  static const String otpHint = '••••••';
+  static const String verify = 'Verify & continue';
+  static const String backToSignIn = 'Back to sign in';
 }
 
 abstract class Messages {

@@ -38,8 +38,9 @@ Job jobFromJson(Map<String, dynamic> j) {
     items: ((j['items'] as List?) ?? const [])
         .map((e) => JobItem(id: ((e as Map)['id'] as num).toInt(), name: e['serviceName'] as String, quantity: (e['quantity'] as num).toInt(), isPerformed: e['isPerformed'] as bool? ?? false, isExtra: e['isExtra'] as bool? ?? false))
         .toList(),
+    needsCompletionCode: j['needsCompletionCode'] == true,
     notes: ((j['notes'] as List?) ?? const []).map((e) => (note: (e as Map)['note'] as String, author: ((e['author'] as Map?)?['name'] as String?) ?? '', at: e['createdAt'] as String, kind: e['kind'] as String? ?? 'NOTE')).toList(),
-    photos: ((j['attachments'] as List?) ?? const []).map((e) => (kind: (e as Map)['kind'] as String, path: e['filePath'] as String)).toList(),
+    photos: ((j['attachments'] as List?) ?? const []).cast<Map>().map((e) => (id: (e['id'] as num).toInt(), kind: e['kind'] as String, path: e['filePath'] as String, uploadedBy: (e['uploadedById'] as num?)?.toInt())).toList(),
   );
 }
 
@@ -60,6 +61,7 @@ JobPayment jobPaymentFromJson(Map<String, dynamic> j) => JobPayment(
                 amount: (e['amount'] as num).toDouble(),
                 status: e['status'] as String,
                 rejectionReason: e['rejectionReason'] as String?,
+                byCustomer: e['byCustomer'] == true,
               ))
           .toList(),
       accounts: ((j['accounts'] as List?) ?? const [])
@@ -120,9 +122,16 @@ class JobRepository {
   Future<JobPayment> payment(int id) => _api.get(ApiConstants.techPayment(id), parse: (d) => jobPaymentFromJson(d as Map<String, dynamic>));
 
   /// The server decides the amount; the entry stays pending until the office verifies it.
-  Future<void> collect(int id, {required String method, int? account, String? reference, required String idempotencyKey}) => _api.post(
+  Future<void> collect(int id, {required String method, required double amount, int? account, String? reference, String? photoPath, required String idempotencyKey}) => _api.upload(
         ApiConstants.techPayment(id),
-        body: {'method': method, if (method == 'UPI_MANUAL') 'account': account, if (method == 'UPI_MANUAL') 'referenceNumber': reference?.trim()},
+        field: 'proof',
+        files: [if (photoPath != null) photoPath],
+        fields: {
+          'method': method,
+          'amount': amount.toStringAsFixed(0),
+          if (method == PaymentMethods.upi && account != null) 'account': '$account',
+          if (method == PaymentMethods.upi && reference != null) 'referenceNumber': reference.trim(),
+        },
         headers: {ApiConstants.idempotencyHeader: idempotencyKey},
         parse: (_) {},
       );
@@ -145,6 +154,8 @@ class JobRepository {
   Future<void> addFinding(int id, String finding, {int? followUpMonths}) => _api.post(ApiConstants.techFindings(id), body: {'finding': finding.trim(), 'followUpMonths': followUpMonths}, parse: (_) {});
 
   Future<void> addNote(int id, String note) => _api.post(ApiConstants.techNotes(id), body: {'note': note.trim()}, parse: (_) {});
+
+  Future<void> removePhoto(int id, int photoId) => _api.delete(ApiConstants.techPhoto(id, photoId));
 
   Future<void> uploadPhotos(int id, String kind, List<String> paths) => _api.upload(ApiConstants.techPhotos(id), field: 'files', files: paths, fields: {'kind': kind}, parse: (_) {});
 }

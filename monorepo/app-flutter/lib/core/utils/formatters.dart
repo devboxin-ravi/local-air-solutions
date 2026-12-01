@@ -70,7 +70,8 @@ abstract class Fmt {
 abstract class Validators {
   static final _mobile = RegExp(r'^[6-9]\d{9}$');
   static final _pincode = RegExp(r'^[1-9]\d{5}$');
-  static final _email = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  // Same shape the server accepts.
+  static final _email = RegExp(r"^(?!\.)(?!.*\.\.)[A-Z0-9_'+.-]*[A-Z0-9_+-]@([A-Z0-9][A-Z0-9-]*\.)+[A-Z]{2,}$", caseSensitive: false);
   static final _username = RegExp(r'^[a-z][a-z0-9._]{2,29}$', caseSensitive: false);
   static final _letter = RegExp(r'\p{L}', unicode: true);
   static final _reference = RegExp(r'^[A-Za-z0-9][A-Za-z0-9/_-]{5,34}$');

@@ -1,6 +1,8 @@
 /// Technician job entities and field-workflow rules. Pure Dart.
 library;
 
+import '../../../core/constants/app_constants.dart';
+
 class JobItem {
   const JobItem({required this.id, required this.name, required this.quantity, required this.isPerformed, this.isExtra = false});
   final int id;
@@ -12,8 +14,30 @@ class JobItem {
   final bool isExtra;
 }
 
+typedef JobPhoto = ({int id, String kind, String path, int? uploadedBy});
+
 /// A service the technician can add as extra work.
 typedef ExtraService = ({int id, String name, String code, double price});
+
+/// Filters on the technician's My jobs screen.
+enum JobTab {
+  /// Open jobs scheduled for today.
+  today,
+
+  /// Every other open job, including one whose date passed without being finished.
+  upcoming,
+  completed;
+
+  /// API list this tab is taken from; today and upcoming share one, so they also work offline.
+  String get scope => this == completed ? JobScopes.history : JobScopes.active;
+
+  /// [jobs] of this tab; [todayYmd] is the current date as yyyy-MM-dd. Completed is newest first.
+  List<Job> select(List<Job> jobs, String todayYmd) => switch (this) {
+        today => jobs.where((j) => j.scheduledDate.startsWith(todayYmd)).toList(),
+        upcoming => jobs.where((j) => !j.scheduledDate.startsWith(todayYmd)).toList(),
+        completed => jobs.where((j) => j.status == BookingStatus.completed).toList().reversed.toList(),
+      };
+}
 
 class Job {
   const Job({
@@ -37,6 +61,7 @@ class Job {
     this.branchId,
     this.notes = const [],
     this.photos = const [],
+    this.needsCompletionCode = false,
   });
 
   final int id;
@@ -58,7 +83,10 @@ class Job {
   final int? branchId;
   final List<JobItem> items;
   final List<({String note, String author, String at, String kind})> notes;
-  final List<({String kind, String path})> photos;
+  final List<JobPhoto> photos;
+
+  /// The office asks for a code from the customer before this job can be completed.
+  final bool needsCompletionCode;
 
   /// The technician is at the site: extra work can be added or removed.
   bool get canAddExtraWork => status == 'ARRIVED' || status == 'IN_PROGRESS';
@@ -88,6 +116,44 @@ enum JobAction {
   const JobAction(this.label, this.targetStatus);
   final String label;
   final String? targetStatus;
+}
+
+/// Counters on the technician's dashboard; tapping one lists exactly the jobs it counts.
+enum JobFilter {
+  today('Today', 'Today’s assignments', 'No jobs today'),
+  pending('Pending', 'Waiting for your response', 'No pending jobs'),
+  accepted('Accepted', 'Accepted jobs', 'No accepted jobs'),
+  working('Working', 'Work in progress', 'No work in progress'),
+  done('Done', 'Completed jobs', 'No completed jobs yet');
+
+  const JobFilter(this.label, this.title, this.emptyTitle);
+  final String label;
+  final String title;
+  final String emptyTitle;
+
+  String get scope => switch (this) {
+        today => JobScopes.today,
+        done => JobScopes.history,
+        _ => JobScopes.active,
+      };
+
+  int count(TechDashboard d) => switch (this) {
+        today => d.today,
+        pending => d.pending,
+        accepted => d.accepted,
+        working => d.inProgress,
+        done => d.completed,
+      };
+
+  List<Job> select(List<Job> jobs) => switch (this) {
+        today => jobs,
+        pending => _having(jobs, const [BookingStatus.assigned]),
+        accepted => _having(jobs, const [BookingStatus.accepted, BookingStatus.onTheWay, BookingStatus.arrived]),
+        working => _having(jobs, const [BookingStatus.inProgress]),
+        done => _having(jobs, const [BookingStatus.completed]).reversed.toList(),
+      };
+
+  static List<Job> _having(List<Job> jobs, List<String> statuses) => jobs.where((j) => statuses.contains(j.status)).toList();
 }
 
 class TechDashboard {

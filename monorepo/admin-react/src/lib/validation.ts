@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import { APP_CONTENT, LIMITS, MESSAGES, PATTERNS, TRACKER } from '@/constants/ui';
-import { toYmd } from '@/lib/utils';
+import { coordinatesError, parseCoordinates, toYmd } from '@/lib/utils';
 
 /**
  * Friendly default messages for every schema in the app (instead of Zod's technical wording).
@@ -329,15 +329,17 @@ export const masterSchemas: Record<string, z.ZodTypeAny> = {
     longitude: longitudeField,
     isActive: z.boolean(),
   }),
-  'service-areas': z.object({
-    branchId: idField,
-    name: nameField,
-    pincodes: optionalPattern(PATTERNS.PINCODE_LIST, MESSAGES.PINCODE_LIST),
-    latitude: latitudeField,
-    longitude: longitudeField,
-    radiusKm: optionalNumber(0, 500),
-    isActive: z.boolean(),
-  }),
+  // The form has one coordinates field; the API keeps latitude and longitude separate.
+  'service-areas': z
+    .object({
+      branchId: idField,
+      name: nameField,
+      pincodes: optionalPattern(PATTERNS.PINCODE_LIST, MESSAGES.PINCODE_LIST),
+      coordinates: z.string().trim().refine((v) => coordinatesError(v) === null, (v) => ({ message: coordinatesError(v) ?? MESSAGES.COORDINATES })),
+      radiusKm: optionalNumber(0, 500),
+      isActive: z.boolean(),
+    })
+    .transform(({ coordinates, ...rest }) => ({ ...rest, ...(parseCoordinates(coordinates) ?? { latitude: null, longitude: null }) })),
   skills: z.object({ name: nameField, isActive: z.boolean() }),
   products: z.object({ name: nameField, category: opt(100), sortOrder: z.preprocess((v) => (v === '' || v === undefined ? 0 : v), z.coerce.number().int().min(0).max(9999)), isActive: z.boolean() }),
 };

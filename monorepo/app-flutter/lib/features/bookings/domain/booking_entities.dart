@@ -32,6 +32,8 @@ class BookingSummary {
     required this.title,
     this.scheduledTime,
     this.technicianName,
+    this.paymentMethod,
+    this.amountDue,
   });
 
   final int id;
@@ -44,6 +46,36 @@ class BookingSummary {
   final double estimatedTotal;
   final String title;
   final String? technicianName;
+
+  /// Chosen while booking.
+  final String? paymentMethod;
+
+  /// Still to pay, GST included and less what is paid or being verified. Only the booking's own page has it.
+  final double? amountDue;
+
+  /// Something is left to pay on an open booking the customer chose to pay for up front.
+  bool get canPayNow =>
+      (amountDue ?? 0) > 0 &&
+      BookingStatus.beforeWork.contains(status) &&
+      (status == BookingStatus.pendingPayment || PaymentMethods.payNow.contains(paymentMethod));
+}
+
+/// Filters on the My bookings tab. Every booking is in exactly one of them.
+enum BookingTab {
+  /// Open visits scheduled for today.
+  today,
+
+  /// Every other open visit, including one whose date passed without being finished.
+  upcoming,
+
+  /// Finished: completed, cancelled or rejected.
+  completed;
+
+  /// [todayYmd] is the current date as yyyy-MM-dd.
+  static BookingTab of(BookingSummary b, String todayYmd) {
+    if (BookingStatus.closed.contains(b.status)) return completed;
+    return b.scheduledDate.startsWith(todayYmd) ? today : upcoming;
+  }
 }
 
 class BookingDetail {
@@ -103,6 +135,9 @@ class BookingDraft {
   bool get isRepair => type == 'REPAIR';
 
   double get estimate => lines.values.fold(0, (s, l) => s + l.service.billablePrice * l.qty);
+
+  /// The payment screen opens right after booking; a job priced on inspection has nothing to pay yet.
+  bool get paysNow => estimate > 0 && PaymentMethods.payNow.contains(paymentMethod);
   bool get hasQuotationItems => lines.values.any((l) => l.service.isQuotation) || isRepair;
 
   void setQty(ServiceItem s, int qty) {

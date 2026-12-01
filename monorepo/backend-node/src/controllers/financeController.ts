@@ -90,7 +90,8 @@ export const jobPaymentInfo = asyncHandler(async (req, res) => {
   sendOk(res, await services().payments.jobPaymentInfo(actorOf(req), idParam(req)));
 });
 export const collectJobPayment = asyncHandler(async (req, res) => {
-  sendCreated(res, await services().payments.collectOnJob(actorOf(req), idParam(req), req.body, idempotencyKey(req), metaOf(req)));
+  const saved = (res.locals.files as UploadedFileInfo[] | undefined) ?? [];
+  sendCreated(res, await services().payments.collectOnJob(actorOf(req), idParam(req), req.body, saved[0]?.path ?? null, idempotencyKey(req), metaOf(req)));
 });
 export const refundPayment = asyncHandler(async (req, res) => {
   sendOk(res, await services().payments.refund(actorOf(req), idParam(req), req.body.amount, req.body.reason, metaOf(req)));
@@ -98,10 +99,6 @@ export const refundPayment = asyncHandler(async (req, res) => {
 export const submitUpiPayment = asyncHandler(async (req, res) => {
   const saved = (res.locals.files as UploadedFileInfo[] | undefined) ?? [];
   sendCreated(res, await services().payments.submitUpi(actorOf(req), req.body, saved[0]?.path ?? null, idempotencyKey(req)));
-});
-export const submitCashPayment = asyncHandler(async (req, res) => {
-  const saved = (res.locals.files as UploadedFileInfo[] | undefined) ?? [];
-  sendCreated(res, await services().payments.submitCash(actorOf(req), req.body, saved[0]?.path ?? null, idempotencyKey(req)));
 });
 export const createRazorpayOrder = asyncHandler(async (req, res) => {
   sendCreated(res, await services().payments.createRazorpayOrder(actorOf(req), req.body));

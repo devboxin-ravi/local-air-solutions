@@ -3,13 +3,13 @@
  */
 
 import { BookingStatus, Prisma } from '@prisma/client';
-import { ACTIVE_JOB_STATUSES, Assignment, AuditActions, ErrorMessages, NotificationEvents, PENDING_BOOKING_STATUSES } from '../constants';
+import { ACTIVE_JOB_STATUSES, Assignment, AuditActions, ErrorMessages, NotificationEvents, PENDING_BOOKING_STATUSES, Limits } from '../constants';
 import { BookingRepository } from '../repositories/bookingRepository';
 import { StaffRepository } from '../repositories/staffRepository';
 import { Db, runInTransaction } from '../repositories/db';
 import type { AuthUser, RequestMeta, TechnicianSuggestion, UploadedFileInfo } from '../models';
-import { BusinessRuleError, ForbiddenError, NotFoundError } from '../utils/errors';
-import { addDays, formatDisplayDate, generateOtp, parseDateOnly, round2, sha256, todayDateOnly, toPageMeta, toPageParams } from '../utils/helpers';
+import { BusinessRuleError, ForbiddenError, NotFoundError, ValidationError } from '../utils/errors';
+import { addDays, clip, formatDisplayDate, generateOtp, parseDateOnly, round2, sha256, toPageMeta, toPageParams, todayDateOnly } from '../utils/helpers';
 import { assertBranchAccess, resolveBranchScope } from './accessControl';
 import { BookingService } from './bookingService';
 import { CatalogService } from './catalogService';
@@ -138,8 +138,7 @@ export class AssignmentService {
           isAvailable: c.isAvailable,
         };
       })
-      .sort((a, b2) => b2.score - a.score)
-      .slice(0, Assignment.SUGGESTION_LIMIT);
+      .sort((a, b2) => b2.score - a.score);
   }
 
   private async requiredSkillIds(serviceIds: number[]): Promise<number[]> {
@@ -269,8 +268,9 @@ export class AssignmentService {
   }
 
   async myJob(actor: AuthUser, bookingId: number) {
-    const { booking } = await this.loadOwnJob(actor, bookingId);
-    return booking;
+    const { completionOtpHash, ...booking } = (await this.loadOwnJob(actor, bookingId)).booking;
+    // The technician only learns that a code is needed, never its hash.
+    return { ...booking, needsCompletionCode: completionOtpHash !== null };
   }
 
   async respond(actor: AuthUser, bookingId: number, accept: boolean, reason: string | null | undefined, meta: RequestMeta) {
@@ -288,7 +288,7 @@ export class AssignmentService {
       } else {
         await this.bookings.updateAssignment(assignment.id, { status: 'REJECTED', isCurrent: false, rejectReason: reason ?? null, respondedAt: new Date() }, tx);
         await this.bookings.update(bookingId, { status: 'CONFIRMED' }, tx);
-        await this.bookings.addStatusHistory({ bookingId, fromStatus: locked.status, toStatus: 'CONFIRMED', note: `Rejected by technician${reason ? `: ${reason}` : ''}`, actorUserId: actor.id }, tx);
+        await this.bookings.addStatusHistory({ bookingId, fromStatus: locked.status, toStatus: 'CONFIRMED', note: clip(`Rejected by technician${reason ? `: ${reason}` : ''}`, Limits.NOTES_MAX), actorUserId: actor.id }, tx);
       }
     });
     await this.settings.audit(actor, accept ? AuditActions.APPROVE : AuditActions.REJECT, 'assignment', assignment.id, null, { reason }, meta);
@@ -438,8 +438,20 @@ export class AssignmentService {
     return this.bookings.findById(bookingId);
   }
 
+  /** The technician takes back a wrong photo of their own, until the job is completed. */
+  async removeJobPhoto(actor: AuthUser, bookingId: number, photoId: number, meta: RequestMeta) {
+    const { booking } = await this.loadOwnJob(actor, bookingId);
+    if (!ACTIVE_JOB_STATUSES.includes(booking.status)) throw new BusinessRuleError(ErrorMessages.PHOTO_LOCKED);
+    if (!(await this.bookings.deleteOwnAttachment(photoId, bookingId, actor.id))) throw new NotFoundError('Photo');
+    const removed = booking.attachments.find((a) => a.id === photoId);
+    await this.settings.audit(actor, AuditActions.DELETE, 'jobPhoto', photoId, { bookingId, kind: removed?.kind, filePath: removed?.filePath }, null, meta);
+    return this.bookings.listAttachments(bookingId);
+  }
+
   async uploadJobPhotos(actor: AuthUser, bookingId: number, kind: 'BEFORE' | 'AFTER' | 'OTHER', files: UploadedFileInfo[]) {
-    await this.loadOwnJob(actor, bookingId);
+    const { booking } = await this.loadOwnJob(actor, bookingId);
+    if (!files.length) throw new ValidationError(ErrorMessages.FILE_REQUIRED);
+    if (!ACTIVE_JOB_STATUSES.includes(booking.status)) throw new BusinessRuleError(ErrorMessages.PHOTO_CLOSED);
     await this.bookings.addAttachments(files.map((f) => ({ bookingId, uploadedById: actor.id, kind, filePath: f.path, mimeType: f.mimeType, sizeBytes: f.size })));
     return this.bookings.listAttachments(bookingId);
   }

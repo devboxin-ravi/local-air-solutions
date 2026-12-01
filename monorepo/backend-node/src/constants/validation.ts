@@ -12,6 +12,7 @@ export const Limits = {
   ADDRESS_MAX: 500,
   DESCRIPTION_MAX: 2000,
   NOTES_MAX: 1000,
+  LEDGER_TEXT_MAX: 500,
   PASSWORD_MIN: 8,
   PASSWORD_MAX: 128,
   CODE_MAX: 30,
@@ -61,6 +62,7 @@ export const ValidationMessages = {
   DATE: 'Enter a valid date',
   WHOLE_RUPEES: 'Enter whole rupees, without paise',
   DATE_NOT_FUTURE: 'The date cannot be in the future',
+  REJECT_REASON: 'Give a reason of at least 3 characters',
   PAYMENT_TARGET: 'Choose what this payment is for',
   GST_RATE: 'Choose 0, 5, 12, 18 or 28%',
 } as const;

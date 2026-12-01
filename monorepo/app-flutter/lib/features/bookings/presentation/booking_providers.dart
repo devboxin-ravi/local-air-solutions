@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/utils/formatters.dart';
 import '../../account/presentation/account_providers.dart';
 import '../../catalog/domain/catalog_entities.dart';
 import '../data/booking_repository.dart';
@@ -14,11 +15,12 @@ import '../../finance/presentation/finance_providers.dart';
 
 final bookingRepositoryProvider = Provider<BookingRepository>((_) => BookingRepository());
 
-/// 'upcoming' or 'past'.
-final myBookingsProvider = FutureProvider.family<List<BookingSummary>, String>((ref, tab) async {
+final myBookingsProvider = FutureProvider.family<List<BookingSummary>, BookingTab>((ref, tab) async {
   ref.watch(sessionUserIdProvider);
-  final status = tab == 'upcoming' ? BookingStatus.upcoming.join(',') : [BookingStatus.completed, BookingStatus.cancelled, BookingStatus.rejected].join(',');
-  final list = (await ref.read(bookingRepositoryProvider).myBookings(status: status)).items;
+  final today = Fmt.ymd(DateTime.now());
+  final status = (tab == BookingTab.completed ? BookingStatus.closed : BookingStatus.upcoming).join(',');
+  final page = await ref.read(bookingRepositoryProvider).myBookings(status: status, scheduledOn: tab == BookingTab.today ? today : null);
+  final list = page.items.where((b) => BookingTab.of(b, today) == tab).toList();
   refreshWhilePaymentOpen(ref, open: list.any((b) => b.paymentStatus == PaymentState.pendingVerification));
   return list;
 });
@@ -78,6 +80,15 @@ class BookingFlowController extends Notifier<BookingFlowState> {
   }
 
   void back() => state = state.copyWith(step: (state.step - 1).clamp(0, lastStep), clearError: true);
+
+  /// The new booking with its amount to pay; unchanged when that cannot be read right now.
+  Future<BookingSummary> withAmountDue(BookingSummary created) async {
+    try {
+      return (await ref.read(bookingRepositoryProvider).detail(created.id)).summary;
+    } on ApiException {
+      return created;
+    }
+  }
 
   Future<BookingSummary?> submit() async {
     for (var s = 0; s < lastStep; s++) {

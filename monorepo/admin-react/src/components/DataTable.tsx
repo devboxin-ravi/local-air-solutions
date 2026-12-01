@@ -28,8 +28,6 @@ export interface Column<T> {
 export interface DataTableProps<T> {
   columns: Column<T>[];
   rows: T[] | undefined;
-  /** Extra classes for a row, e.g. to highlight a kind of record. */
-  rowClassName?: (row: T) => string | undefined;
   rowKey: (row: T) => string | number;
   loading?: boolean;
   error?: string | null;
@@ -74,7 +72,7 @@ export const RowActions = ({ onView, onDownload, onEdit, onCancel, onDelete }: {
     { key: 'delete', label: ROW_ACTIONS.DELETE, icon: <Trash2 className="text-red-500" />, onClick: onDelete },
   ];
   return (
-    <div className="flex justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
+    <div className="inline-flex justify-end gap-0.5 align-middle" onClick={(e) => e.stopPropagation()}>
       {items
         .filter((i) => i.onClick)
         .map((i) => (
@@ -131,7 +129,6 @@ export function DataTable<T>({
   className,
   dense,
   showSerial = true,
-  rowClassName,
 }: DataTableProps<T>) {
   const keys = (rows ?? []).map(rowKey);
   const [viewing, setViewing] = React.useState<T | null>(null);
@@ -155,6 +152,8 @@ export function DataTable<T>({
   /** Index of the data column `i` among all header cells (after checkbox / S.No.). */
   const cellIndex = (i: number) => leading + i;
   const cellPad = dense ? 'px-4 py-2.5' : 'px-4 py-3.5';
+  /** After a drag-resize the last column takes up spare width, so its buttons follow the centred heading. */
+  const isActions = (key: string) => key === ROW_ACTIONS.COLUMN_KEY;
   const alignCls = (a?: string) => (a === 'right' ? 'text-right' : a === 'center' ? 'text-center' : 'text-left');
 
   return (
@@ -189,7 +188,7 @@ export function DataTable<T>({
                     key={c.key}
                     scope="col"
                     style={resize.cellStyle(cellIndex(i))}
-                    className={cn('relative whitespace-nowrap px-4 py-3 text-[11.5px] font-semibold uppercase tracking-wider text-slate-500', alignCls(c.align), c.headerClassName)}
+                    className={cn('relative whitespace-nowrap px-4 py-3 text-[11.5px] font-semibold uppercase tracking-wider text-slate-500', isActions(c.key) ? 'w-px text-center' : alignCls(c.align), c.headerClassName)}
                   >
                     {c.sortable && onSort ? (
                       <button type="button" onClick={() => onSort(c.key)} className={cn('inline-flex items-center gap-1 uppercase transition-colors hover:text-brand-blue', active && 'text-brand-blue')}>
@@ -231,7 +230,7 @@ export function DataTable<T>({
                   <tr
                     key={k}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    className={cn('border-b transition-colors duration-micro last:border-0', onRowClick && 'cursor-pointer hover:bg-brand-blue-50/40', isSel && 'bg-brand-blue-50/60', rowClassName?.(row))}
+                    className={cn('border-b transition-colors duration-micro last:border-0', onRowClick && 'cursor-pointer hover:bg-brand-blue-50/40', isSel && 'bg-brand-blue-50/60')}
                   >
                     {selectable && (
                       <td className={cellPad} onClick={(e) => e.stopPropagation()}>
@@ -242,7 +241,7 @@ export function DataTable<T>({
                       <td className={cn(cellPad, 'align-middle', SERIAL_COLUMN.CLASS, SERIAL_COLUMN.CELL_TEXT)}>{serialNumber(index, meta?.page, meta?.pageSize)}</td>
                     )}
                     {columns.map((c) => (
-                      <td key={c.key} className={cn(cellPad, 'align-middle', alignCls(c.align), c.className)}>
+                      <td key={c.key} className={cn(cellPad, 'align-middle', isActions(c.key) && resize.widths ? 'text-center' : alignCls(c.align), isActions(c.key) && 'whitespace-nowrap', c.className)}>
                         <RowViewContext.Provider value={() => setViewing(row)}>{c.cell(row)}</RowViewContext.Provider>
                       </td>
                     ))}

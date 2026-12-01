@@ -2,7 +2,7 @@
  * Customer management: profiles, addresses, duplicate detection, 360° profile data.
  */
 
-import { Prisma } from '@prisma/client';
+import { CustomerSource, Prisma } from '@prisma/client';
 import { AuditActions, ErrorMessages, NumberPrefixes } from '../constants';
 import { CustomerRepository } from '../repositories/customerRepository';
 import { MasterDataRepository } from '../repositories/masterDataRepository';
@@ -49,7 +49,7 @@ export class CustomerService {
     private readonly settings: SettingsService,
   ) {}
 
-  async list(actor: AuthUser, q: { page?: number; pageSize?: number; search?: string; sortBy?: string; sortOrder?: 'asc' | 'desc'; branchId?: number; status?: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED'; customerType?: 'INDIVIDUAL' | 'BUSINESS'; cityId?: number }) {
+  async list(actor: AuthUser, q: { page?: number; pageSize?: number; search?: string; sortBy?: string; sortOrder?: 'asc' | 'desc'; branchId?: number; status?: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED'; customerType?: 'INDIVIDUAL' | 'BUSINESS'; source?: CustomerSource; cityId?: number }) {
     const branchId = resolveBranchScope(actor, q.branchId);
     const p = toPageParams(q.page, q.pageSize);
     const where: Prisma.CustomerWhereInput = {
@@ -57,6 +57,7 @@ export class CustomerService {
       ...customerBranchWhere(branchId),
       ...(q.status ? { status: q.status } : {}),
       ...(q.customerType ? { customerType: q.customerType } : {}),
+      ...(q.source ? { source: q.source } : {}),
       ...(q.cityId ? { addresses: { some: { cityId: q.cityId } } } : {}),
       ...(q.search
         ? {

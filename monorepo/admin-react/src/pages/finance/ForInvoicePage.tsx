@@ -26,7 +26,7 @@ export default function ForInvoicePage() {
     { key: 'gst', header: 'GST', align: 'right', cell: (i) => (toNumber(i.gstTotal) > 0 ? <span className="num">{formatMoneyExact(i.gstTotal)}</span> : <Badge tone="neutral">Non-GST</Badge>) },
     { key: 'total', header: 'Total', align: 'right', cell: (i) => <span className="num font-semibold">{formatMoney(i.grandTotal)}</span> },
     { key: 'status', header: 'Status', cell: () => <Badge tone="amber">{FOR_INVOICE.PENDING}</Badge> },
-    { key: 'actions', header: ROW_ACTIONS.HEADER, align: 'right', cell: (i) => <RowActions onView={() => open(i)} /> },
+    { key: 'actions', header: ROW_ACTIONS.HEADER, align: 'center', cell: (i) => <RowActions onView={() => open(i)} /> },
   ];
 
   return (

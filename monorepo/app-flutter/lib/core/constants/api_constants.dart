@@ -38,7 +38,6 @@ abstract class ApiConstants {
   static const String meInvoices = '/me/invoices';
   static String meInvoice(int id) => '/me/invoices/$id';
   static const String mePayments = '/me/payments';
-  static const String meCashPayment = '/me/payments/cash';
   static const String meUpiPayment = '/me/payments/upi';
   static const String meRazorpayOrder = '/me/payments/razorpay/order';
   static const String meRazorpayVerify = '/me/payments/razorpay/verify';
@@ -60,6 +59,7 @@ abstract class ApiConstants {
   static String techComplete(int id) => '/technician/jobs/$id/complete';
   static String techNotes(int id) => '/technician/jobs/$id/notes';
   static String techPhotos(int id) => '/technician/jobs/$id/photos';
+  static String techPhoto(int id, int photoId) => '/technician/jobs/$id/photos/$photoId';
   static String techPayment(int id) => '/technician/jobs/$id/payment';
   static String techExtraWork(int id) => '/technician/jobs/$id/extra-work';
   static String techExtraItem(int id, int itemId) => '/technician/jobs/$id/extra-work/$itemId';

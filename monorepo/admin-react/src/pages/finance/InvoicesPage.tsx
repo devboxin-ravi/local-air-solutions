@@ -9,7 +9,7 @@ import { useListState } from '@/hooks/useListState';
 import { useInvoiceActions, useInvoiceList } from '@/hooks/useFinance';
 import { useAuth } from '@/hooks/useAuth';
 import { ROUTES } from '@/constants/routes';
-import { GST_FILTER_OPTIONS, ROW_ACTIONS } from '@/constants/ui';
+import { GST_FILTER_OPTIONS, ROW_ACTIONS, STATUS_LABELS } from '@/constants/ui';
 import { formatDate, formatMoney, formatMoneyExact, humanize, toNumber } from '@/lib/utils';
 import type { Invoice } from '@/types';
 import { Badge, ConfirmDialog, PageHeader, StatusBadge } from '@/components/common';
@@ -78,7 +78,7 @@ export default function InvoicesPage() {
           <FilterBar right={<DateRange from={list.state.filters.from} to={list.state.filters.to} onChange={(from, to) => list.update({ from, to })} />}>
             <SearchInput value={list.state.search} onChange={list.setSearch} placeholder="Invoice no., customer, mobile…" />
             <SelectFilter placeholder="GST & non-GST" value={list.state.filters.gst} onChange={(v) => list.setFilter('gst', v)} options={GST_FILTER_OPTIONS} className="sm:w-44" />
-            <SelectFilter placeholder="All statuses" value={list.state.filters.status} onChange={(v) => list.setFilter('status', v)} options={['ISSUED', 'PARTIALLY_PAID', 'PAID', 'CANCELLED'].map((s) => ({ value: s, label: humanize(s) }))} />
+            <SelectFilter placeholder="All statuses" value={list.state.filters.status} onChange={(v) => list.setFilter('status', v)} options={['ISSUED', 'PARTIALLY_PAID', 'PAID', 'CANCELLED'].map((s) => ({ value: s, label: STATUS_LABELS[s] ?? humanize(s) }))} />
             <SelectFilter placeholder="All invoices" value={list.state.filters.isFreeService} onChange={(v) => list.setFilter('isFreeService', v)} options={[{ value: 'true', label: 'Free services' }, { value: 'false', label: 'Paid services' }]} className="sm:w-40" />
           </FilterBar>
         }

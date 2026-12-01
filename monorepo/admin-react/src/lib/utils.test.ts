@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney, formatMoneyExact, humanize, initials, mapsDirectionsUrl, priceLabel, serialNumber } from './utils';
-import { customerSchema, paymentSchema, serviceSchema } from './validation';
+import { coordinatesError, formatCoordinates, formatMoney, formatMoneyExact, humanize, initials, mapsDirectionsUrl, mapsPointUrl, parseCoordinates, priceLabel, serialNumber } from './utils';
+import { customerSchema, masterSchemas, paymentSchema, serviceSchema } from './validation';
 import { NAVIGATION, SETTINGS_MENU } from '@/constants/navigation';
 
 describe('formatting helpers', () => {
@@ -23,6 +23,40 @@ describe('formatting helpers', () => {
   it('never invents coordinates for maps', () => {
     expect(mapsDirectionsUrl(22.7, 75.8)).toContain('destination=22.7,75.8');
     expect(mapsDirectionsUrl(null, null, 'MG Road Indore')).toContain('search/?api=1&query=MG%20Road%20Indore');
+  });
+});
+
+describe('coordinates field', () => {
+  it('reads a pair as copied from Google Maps', () => {
+    expect(parseCoordinates('21.2514, 81.6296')).toEqual({ latitude: 21.2514, longitude: 81.6296 });
+    expect(parseCoordinates(' 22.7533,75.8937 ')).toEqual({ latitude: 22.7533, longitude: 75.8937 });
+  });
+  it.each(['', '21.2514', '21.2514 81.6296', '91, 81', '21, 181', 'a, b', '21.2, 81.6, 3', '1.262552, 81.648768', '81.6296, 21.2514'])('rejects %j', (text) => {
+    expect(parseCoordinates(text)).toBeNull();
+  });
+  it('explains a point outside India, such as a dropped first digit', () => {
+    expect(coordinatesError('1.262552, 81.648768')).toContain('outside India');
+    expect(coordinatesError('81.6296, 21.2514')).toContain('outside India');
+    expect(coordinatesError('21.262552')).toContain('Enter latitude, longitude');
+    expect(coordinatesError('21.262552, 81.648768')).toBeNull();
+    expect(coordinatesError('')).toBeNull();
+  });
+  it('opens the exact point', () => {
+    expect(mapsPointUrl(21.2514, 81.6296)).toBe('https://www.google.com/maps/search/?api=1&query=21.2514%2C81.6296');
+  });
+  it('shows saved values and leaves empty ones blank', () => {
+    expect(formatCoordinates('21.2514000', '81.6296')).toBe('21.2514, 81.6296');
+    expect(formatCoordinates(null, null)).toBe('');
+    expect(formatCoordinates('21.2514', null)).toBe('21.2514, ');
+  });
+  it('saves as separate latitude and longitude', () => {
+    const base = { branchId: '1', name: 'Civil Lines', pincodes: '', radiusKm: '', isActive: true };
+    const schema = masterSchemas['service-areas'];
+    expect(schema.parse({ ...base, coordinates: '21.2514, 81.6296' })).toMatchObject({ latitude: 21.2514, longitude: 81.6296 });
+    const cleared = schema.parse({ ...base, coordinates: '' });
+    expect(cleared).toMatchObject({ latitude: null, longitude: null });
+    expect(cleared).not.toHaveProperty('coordinates');
+    expect(schema.safeParse({ ...base, coordinates: '21.2514' }).success).toBe(false);
   });
 });
 

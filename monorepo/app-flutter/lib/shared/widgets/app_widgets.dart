@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_constants.dart';
@@ -334,17 +335,20 @@ class GradientHeader extends StatelessWidget {
   final double bottomPadding;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(Radii.xxl + 4)),
-        child: DecoratedBox(
-          decoration: BoxDecoration(gradient: gradient),
-          child: Stack(children: [
-            const DecorBubbles(),
-            Padding(
-              padding: EdgeInsets.fromLTRB(Space.page, MediaQuery.paddingOf(context).top + Space.lg, Space.page, bottomPadding),
-              child: child,
-            ),
-          ]),
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: StatusBarStyles.onBrand,
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(Radii.xxl + 4)),
+          child: DecoratedBox(
+            decoration: BoxDecoration(gradient: gradient),
+            child: Stack(children: [
+              const DecorBubbles(),
+              Padding(
+                padding: EdgeInsets.fromLTRB(Space.page, MediaQuery.paddingOf(context).top + Space.lg, Space.page, bottomPadding),
+                child: child,
+              ),
+            ]),
+          ),
         ),
       );
 }

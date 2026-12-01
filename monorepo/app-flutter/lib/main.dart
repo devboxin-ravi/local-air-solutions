@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -38,7 +39,8 @@ class AppRoot extends ConsumerWidget {
         builder: (context, child) => MediaQuery(
           // Respect user font scaling but cap it to keep layouts usable.
           data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3)),
-          child: child!,
+          // Dark icons unless a screen (blue header) asks for white ones.
+          child: AnnotatedRegion<SystemUiOverlayStyle>(value: StatusBarStyles.onLight, child: child!),
         ),
       );
   }

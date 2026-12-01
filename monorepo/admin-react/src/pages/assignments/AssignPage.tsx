@@ -8,6 +8,7 @@ import { CheckCircle2, HardHat } from 'lucide-react';
 import { useListState } from '@/hooks/useListState';
 import { useAssignAction, useBookingList, useSuggestions } from '@/hooks/useOperations';
 import { ROUTES } from '@/constants/routes';
+import { ROW_ACTIONS } from '@/constants/ui';
 import { formatDate } from '@/lib/utils';
 import type { Booking } from '@/types';
 import { PageHeader, StatusBadge } from '@/components/common';
@@ -31,7 +32,7 @@ export default function AssignPage() {
     { key: 'scheduledDate', header: 'Scheduled', sortable: true, cell: (b) => <div><p className="font-medium">{formatDate(b.scheduledDate)}</p><p className="text-xs text-muted-foreground">{b.scheduledTime ?? 'Any time'}</p></div> },
     { key: 'branch', header: 'Branch', cell: (b) => b.branch.name },
     { key: 'status', header: 'Status', cell: (b) => <StatusBadge status={b.status} /> },
-    { key: 'action', header: '', align: 'right', cell: (b) => <Button size="sm" onClick={(e) => { e.stopPropagation(); setTarget(b); }}><HardHat /> Assign</Button> },
+    { key: ROW_ACTIONS.COLUMN_KEY, header: ROW_ACTIONS.HEADER, align: 'right', cell: (b) => <Button size="sm" onClick={(e) => { e.stopPropagation(); setTarget(b); }}><HardHat /> Assign</Button> },
   ];
 
   return (

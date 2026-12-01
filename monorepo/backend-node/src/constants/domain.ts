@@ -87,7 +87,6 @@ export const Slots = {
 } as const;
 
 export const Assignment = {
-  SUGGESTION_LIMIT: 10,
   SCORE_SAME_AREA: 40,
   SCORE_PER_SKILL: 15,
   SCORE_AVAILABLE: 20,
