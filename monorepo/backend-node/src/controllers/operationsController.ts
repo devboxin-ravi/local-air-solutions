@@ -68,7 +68,7 @@ export const addBookingAttachments = asyncHandler(async (req, res) => {
   sendCreated(res, await services().bookings.addAttachments(actorOf(req), idParam(req), kind, files(res)));
 });
 export const bookingTracking = asyncHandler(async (req, res) => {
-  sendOk(res, await services().bookings.tracking(actorOf(req), idParam(req)));
+  sendOk(res, await services().payments.bookingTracking(actorOf(req), idParam(req)));
 });
 
 // ─── Assignments ───
@@ -122,6 +122,9 @@ export const techRemoveExtra = asyncHandler(async (req, res) => {
 });
 export const techFinding = asyncHandler(async (req, res) => {
   sendOk(res, await services().assignments.addFinding(actorOf(req), idParam(req), req.body, metaOf(req)));
+});
+export const techRemovePhoto = asyncHandler(async (req, res) => {
+  sendOk(res, await services().assignments.removeJobPhoto(actorOf(req), idParam(req), Number(req.params.itemId), metaOf(req)));
 });
 export const techPhotos = asyncHandler(async (req, res) => {
   sendCreated(res, await services().assignments.uploadJobPhotos(actorOf(req), idParam(req), (req.body.kind as never) ?? 'OTHER', files(res)));

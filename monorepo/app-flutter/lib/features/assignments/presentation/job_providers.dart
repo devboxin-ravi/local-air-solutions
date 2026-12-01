@@ -2,7 +2,9 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../data/job_repository.dart';
 import '../domain/job_entities.dart';
 import '../domain/job_payment.dart';
@@ -34,6 +36,16 @@ final jobPaymentProvider = FutureProvider.autoDispose.family<JobPayment, int>((r
 
 final extraServicesProvider = FutureProvider.autoDispose.family<List<ExtraService>, int?>((ref, branchId) => ref.read(jobRepositoryProvider).extraServices(branchId));
 
+/// Takes or chooses one photo; returns its path, or null when cancelled.
+final photoPickerProvider = Provider<Future<String?> Function(ImageSource)>(
+  (_) => (source) async => (await ImagePicker().pickImage(source: source, imageQuality: Limits.imageQuality, maxWidth: Limits.imageMaxWidth))?.path,
+);
+
+/// Chooses several photos from the gallery; empty when cancelled.
+final galleryPickerProvider = Provider<Future<List<String>> Function()>(
+  (_) => () async => (await ImagePicker().pickMultiImage(imageQuality: Limits.imageQuality, maxWidth: Limits.imageMaxWidth, limit: Limits.maxPhotos)).map((f) => f.path).toList(),
+);
+
 /// Runs a job action, then refreshes every job view.
 class JobActions {
   JobActions(this._ref);
@@ -63,8 +75,8 @@ class JobActions {
     _refresh(id);
   }
 
-  Future<void> collect(int id, {required String method, int? account, String? reference, required String idempotencyKey}) async {
-    await _repo.collect(id, method: method, account: account, reference: reference, idempotencyKey: idempotencyKey);
+  Future<void> collect(int id, {required String method, required double amount, int? account, String? reference, String? photoPath, required String idempotencyKey}) async {
+    await _repo.collect(id, method: method, amount: amount, account: account, reference: reference, photoPath: photoPath, idempotencyKey: idempotencyKey);
     _refresh(id);
   }
 
@@ -85,6 +97,11 @@ class JobActions {
 
   Future<void> addNote(int id, String note) async {
     await _repo.addNote(id, note);
+    _ref.invalidate(jobProvider(id));
+  }
+
+  Future<void> removePhoto(int id, int photoId) async {
+    await _repo.removePhoto(id, photoId);
     _ref.invalidate(jobProvider(id));
   }
 

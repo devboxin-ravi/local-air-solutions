@@ -67,12 +67,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           child: ListView(padding: const EdgeInsets.all(Space.page), children: [
             Text(_sent ? 'Enter the code and choose a new password.' : 'We’ll send a verification code to your registered email.', style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: AppColors.slate)),
             const SizedBox(height: Space.xl),
-            TextFormField(controller: _id, enabled: !_sent, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Mobile number or email *'), validator: Validators.identifier),
+            TextFormField(controller: _id, enabled: !_sent, keyboardType: TextInputType.emailAddress, maxLength: Limits.emailMax, decoration: const InputDecoration(labelText: 'Mobile number or email *', counterText: ''), validator: Validators.identifier),
             if (_sent) ...[
               const SizedBox(height: Space.lg),
               TextFormField(controller: _code, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], maxLength: Limits.otpLength, decoration: const InputDecoration(labelText: 'Verification code *', counterText: ''), validator: Validators.otp),
               const SizedBox(height: Space.lg),
-              TextFormField(controller: _pw, obscureText: true, decoration: const InputDecoration(labelText: 'New password *', helperText: Messages.password), validator: Validators.password),
+              TextFormField(controller: _pw, obscureText: true, maxLength: Limits.passwordMax, decoration: const InputDecoration(labelText: 'New password *', helperText: Messages.password, counterText: ''), validator: Validators.password),
             ],
             const SizedBox(height: Space.xxl),
             PrimaryButton(label: _sent ? 'Update password' : 'Send code', loading: _loading, onPressed: _go),

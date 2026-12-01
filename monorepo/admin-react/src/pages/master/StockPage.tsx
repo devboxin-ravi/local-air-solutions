@@ -30,8 +30,8 @@ const emptyForm = (branchId?: number): FormState => ({
   hsnCode: '',
   salePrice: '',
   gstRate: String(STOCK.DEFAULT_GST_RATE),
-  quantity: '0',
-  lowStockLevel: '0',
+  quantity: '',
+  lowStockLevel: '',
   isActive: true,
 });
 
@@ -178,22 +178,22 @@ export default function StockPage() {
                 {branches?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </NativeSelect>
             </Field>
-            {input('code', 'Code', { maxLength: 30 }, true)}
-            {input('name', 'Item name', { maxLength: LIMITS.NAME_MAX, placeholder: PLACEHOLDERS.NAME }, true)}
+            {input('code', 'Code', { maxLength: 30, placeholder: PLACEHOLDERS.STOCK_CODE }, true)}
+            {input('name', 'Item name', { maxLength: LIMITS.NAME_MAX, placeholder: PLACEHOLDERS.STOCK_NAME }, true)}
             <Field label="Unit" required error={errors.unit} htmlFor="stock-unit">
               <NativeSelect id="stock-unit" value={String(form.unit)} onChange={(e) => setField('unit', e.target.value)}>
                 {STOCK.UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
               </NativeSelect>
             </Field>
-            {input('salePrice', 'Sale price (₹)', { type: 'number', min: 0, step: '0.01', placeholder: PLACEHOLDERS.AMOUNT }, true)}
+            {input('salePrice', 'Sale price (₹)', { type: 'number', min: 0, step: '0.01', placeholder: PLACEHOLDERS.SALE_PRICE }, true)}
             <Field label="GST %" error={errors.gstRate} htmlFor="stock-gstRate">
               <NativeSelect id="stock-gstRate" value={String(form.gstRate)} onChange={(e) => setField('gstRate', e.target.value)}>
                 {STOCK.GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
               </NativeSelect>
             </Field>
-            {editing === 'new' && input('quantity', 'Opening quantity', { type: 'number', min: 0, max: STOCK.MAX_QUANTITY }, true)}
-            {input('lowStockLevel', 'Low-stock alert at', { type: 'number', min: 0, max: STOCK.MAX_QUANTITY }, true)}
-            {input('hsnCode', 'HSN code', { maxLength: 20 })}
+            {editing === 'new' && input('quantity', 'Opening quantity', { type: 'number', min: 0, max: STOCK.MAX_QUANTITY, placeholder: PLACEHOLDERS.OPENING_QUANTITY }, true)}
+            {input('lowStockLevel', 'Low-stock alert at', { type: 'number', min: 0, max: STOCK.MAX_QUANTITY, placeholder: PLACEHOLDERS.LOW_STOCK_LEVEL }, true)}
+            {input('hsnCode', 'HSN code', { maxLength: 20, placeholder: PLACEHOLDERS.HSN_CODE })}
             <div className="flex items-center justify-between rounded-lg border px-3.5 py-3 sm:col-span-2">
               <Label>Active</Label>
               <Switch checked={!!form.isActive} onCheckedChange={(v) => setField('isActive', v)} />

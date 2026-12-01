@@ -4,14 +4,15 @@
  */
 
 import * as React from 'react';
-import { CheckCircle2, Circle, HardHat, ImagePlus, MapPin, Star, Upload } from 'lucide-react';
+import { CheckCircle2, Circle, HardHat, ImagePlus, MapPin, Upload } from 'lucide-react';
 import { cn, assetUrl, formatDateTime, humanize, toYmd } from '@/lib/utils';
 import type { AssignInput, Booking, Slot, Suggestion } from '@/types';
 import { Badge, EmptyState, Field } from './common';
 import { SlotGrid } from './Pickers';
+import { Combobox } from './ui/combobox';
 import { Button, Input, NativeSelect, Textarea } from './ui/primitives';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from './ui/overlays';
-import { JOB_STEPS, PLACEHOLDERS } from '@/constants/ui';
+import { ASSIGN_TECHNICIAN, JOB_STEPS, PLACEHOLDERS } from '@/constants/ui';
 
 export const StatusTimeline = ({ history }: { history: NonNullable<Booking['statusHistory']> }) => (
   <ol className="relative space-y-5 pl-1">
@@ -55,6 +56,8 @@ export const JobProgress = ({ status, history }: { status: string; history: NonN
   );
 };
 
+const technicianWorkload = (s: Suggestion) => `${s.jobsOnDate} job(s) that day · ${s.activeJobs} active now`;
+
 export const AssignDialog = ({
   open,
   onOpenChange,
@@ -89,6 +92,18 @@ export const AssignDialog = ({
   }, [open, booking?.id, booking?.scheduledDate, booking?.scheduledTime]);
   // An unchanged earlier date stays assignable; a newly picked one cannot be in the past.
   const dateInPast = !!date && date < today && date !== booking?.scheduledDate.slice(0, 10);
+  /** Every technician of the branch, best match first; searchable by name, code, mobile or skill. */
+  const technicianOptions = React.useMemo(
+    () =>
+      (suggestions ?? []).map((s) => ({
+        value: String(s.staffId),
+        label: s.name,
+        hint: [s.staffCode, s.mobile, !s.isAvailable && ASSIGN_TECHNICIAN.UNAVAILABLE, s.coversArea && ASSIGN_TECHNICIAN.COVERS_AREA, ...s.matchedSkills].filter(Boolean).join(' · '),
+        meta: `${s.jobsOnDate} ${ASSIGN_TECHNICIAN.JOBS}`,
+      })),
+    [suggestions],
+  );
+  const technician = suggestions?.find((s) => s.staffId === selected);
   const ready = !!selected && !!date && !!time && !dateInPast;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -111,36 +126,35 @@ export const AssignDialog = ({
               <Input id="assign-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
             </Field>
           </div>
-          <p className="text-xs text-muted-foreground">Technicians ranked by area, skills, availability and workload.</p>
-          {loading && Array.from({ length: 3 }).map((_, i) => <div key={i} className="skeleton h-20" />)}
-          {!loading && !suggestions?.length && <EmptyState icon={HardHat} title="No technicians in this branch" description="Add technicians under Master Data → Staff Management." />}
-          {suggestions?.map((s, idx) => (
-            <button
-              key={s.staffId}
-              type="button"
-              onClick={() => setSelected(s.staffId)}
-              className={cn('flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-all duration-micro', selected === s.staffId ? 'border-brand-blue bg-brand-blue-50/60 ring-2 ring-brand-blue/20' : 'hover:border-brand-blue-300')}
-            >
-              <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold', idx === 0 ? 'bg-brand-green-500 text-white' : 'bg-slate-100 text-slate-600')}>{idx === 0 ? <Star className="h-4 w-4" /> : idx + 1}</span>
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-brand-navy">{s.name}</span>
-                  <span className="text-xs text-muted-foreground">{s.staffCode} · {s.mobile}</span>
-                  {!s.isAvailable && <Badge tone="amber">Marked unavailable</Badge>}
-                </span>
-                <span className="mt-1.5 flex flex-wrap gap-1.5">
-                  {s.coversArea && <Badge tone="green"><MapPin className="h-3 w-3" /> Covers area</Badge>}
-                  {s.matchedSkills.map((k) => (
-                    <Badge key={k} tone="blue">{k}</Badge>
-                  ))}
-                </span>
-                <span className="mt-1.5 block text-xs text-muted-foreground">
-                  {s.jobsOnDate} job(s) that day · {s.activeJobs} active now
-                </span>
-              </span>
-              <span className="num shrink-0 rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600">{s.score}</span>
-            </button>
-          ))}
+          <Field label={ASSIGN_TECHNICIAN.LABEL} required htmlFor="assign-technician" hint={ASSIGN_TECHNICIAN.HINT}>
+            <Combobox
+              id="assign-technician"
+              options={technicianOptions}
+              value={selected ? String(selected) : null}
+              onSelect={(o) => setSelected(Number(o.value))}
+              placeholder={ASSIGN_TECHNICIAN.PLACEHOLDER}
+              emptyText={suggestions?.length ? ASSIGN_TECHNICIAN.NO_MATCH : ASSIGN_TECHNICIAN.NONE}
+              loading={loading}
+              leadingIcon={<HardHat />}
+              showFooter
+            />
+          </Field>
+          {technician && (
+            <div className="rounded-xl border border-brand-blue-200 bg-brand-blue-50/60 p-3.5">
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-brand-navy">{technician.name}</span>
+                <span className="text-xs text-muted-foreground">{technician.staffCode} · {technician.mobile}</span>
+                {!technician.isAvailable && <Badge tone="amber">{ASSIGN_TECHNICIAN.UNAVAILABLE}</Badge>}
+              </p>
+              <p className="mt-1.5 flex flex-wrap gap-1.5">
+                {technician.coversArea && <Badge tone="green"><MapPin className="h-3 w-3" /> {ASSIGN_TECHNICIAN.COVERS_AREA}</Badge>}
+                {technician.matchedSkills.map((k) => (
+                  <Badge key={k} tone="blue">{k}</Badge>
+                ))}
+              </p>
+              <p className="mt-1.5 text-xs text-muted-foreground">{technicianWorkload(technician)}</p>
+            </div>
+          )}
           <Field label="Notes for technician" counter={{ value: notes.length, max: 1000 }}>
             <Textarea value={notes} placeholder={PLACEHOLDERS.TECHNICIAN_NOTES} onChange={(e) => setNotes(e.target.value)} maxLength={1000} className="min-h-[64px]" />
           </Field>

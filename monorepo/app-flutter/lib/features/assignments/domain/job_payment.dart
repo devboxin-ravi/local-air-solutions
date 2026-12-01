@@ -1,6 +1,7 @@
 /// Pay-after-service: what is due on a job and the UPI link behind the technician's QR.
 library;
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/upi_link.dart';
 
 class UpiAccount {
@@ -17,14 +18,20 @@ class UpiAccount {
 
 /// Money recorded on the job and what the office decided about it.
 class JobPaymentEntry {
-  const JobPaymentEntry({required this.number, required this.method, required this.amount, required this.status, this.rejectionReason});
+  const JobPaymentEntry({required this.number, required this.method, required this.amount, required this.status, this.rejectionReason, this.byCustomer = false});
 
   final String number;
   final String method;
   final double amount;
   final String status;
   final String? rejectionReason;
+
+  /// The customer paid this in the app while booking.
+  final bool byCustomer;
 }
+
+/// Where the customer's payment for a job stands.
+enum JobPaymentStatus { none, due, partlyPaid, verifying, paid }
 
 class JobPayment {
   const JobPayment({
@@ -53,8 +60,16 @@ class JobPayment {
   final int? defaultAccount;
   final List<JobPaymentEntry> entries;
 
+  double get verified => entries.where((e) => e.status == PaymentState.verified).fold(0, (s, e) => s + e.amount);
+
+  JobPaymentStatus get status {
+    if (amountDue > 0) return verified + pendingVerification > 0 ? JobPaymentStatus.partlyPaid : JobPaymentStatus.due;
+    if (pendingVerification > 0) return JobPaymentStatus.verifying;
+    return verified > 0 ? JobPaymentStatus.paid : JobPaymentStatus.none;
+  }
+
   /// Nothing to show when no money is due and none was recorded.
-  bool get isRelevant => canCollect || pendingVerification > 0 || entries.isNotEmpty;
+  bool get isRelevant => status != JobPaymentStatus.none || entries.isNotEmpty;
 
   UpiAccount? account(int? key) {
     for (final a in accounts) {

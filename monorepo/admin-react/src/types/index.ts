@@ -433,6 +433,8 @@ export interface AmcUsage {
 
 export interface Payment {
   receivedBy?: string | null;
+  collectedBy?: string | null;
+  collectionSource?: 'CUSTOMER_APP' | 'TECHNICIAN_APP' | 'ADMIN_PANEL' | 'GATEWAY' | null;
   receivingAccount?: string | null;
   chargeAmount?: Money;
   id: number;

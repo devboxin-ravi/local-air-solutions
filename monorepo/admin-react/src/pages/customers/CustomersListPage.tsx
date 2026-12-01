@@ -9,13 +9,13 @@ import { useListState } from '@/hooks/useListState';
 import { useCustomerActions, useCustomerList } from '@/hooks/usePeople';
 import { useAuth } from '@/hooks/useAuth';
 import { ROUTES } from '@/constants/routes';
-import { cn, formatDate, humanize, initials } from '@/lib/utils';
+import { cn, formatDate, humanize } from '@/lib/utils';
 import type { Customer } from '@/types';
 import { Badge, ConfirmDialog, PageHeader, StatusBadge } from '@/components/common';
 import { DataTable, RowActions, type Column } from '@/components/DataTable';
 import { FilterBar, SearchInput, SelectFilter } from '@/components/Filters';
-import { Avatar, Button } from '@/components/ui/primitives';
-import { CUSTOMER_SOURCE, ROW_ACTIONS } from '@/constants/ui';
+import { Button } from '@/components/ui/primitives';
+import { CUSTOMER_SOURCE, ROW_ACTIONS, SOURCE_BADGE_CLASS, SOURCE_FILTER } from '@/constants/ui';
 
 export default function CustomersListPage() {
   const navigate = useNavigate();
@@ -31,15 +31,12 @@ export default function CustomersListPage() {
       header: 'Customer',
       sortable: true,
       cell: (c) => (
-        <div className="flex items-center gap-3">
-          <Avatar fallback={initials(c.fullName)} />
-          <div className="min-w-0">
-            <p className={cn('flex items-center gap-1.5 truncate font-semibold', CUSTOMER_SOURCE[c.source ?? 'ADMIN'].text)}>
-              {c.fullName}
-              <span className={cn('rounded px-1.5 py-px text-[10.5px] font-semibold', CUSTOMER_SOURCE[c.source ?? 'ADMIN'].badge)}>{CUSTOMER_SOURCE[c.source ?? 'ADMIN'].label}</span>
-            </p>
-            <p className="text-xs text-muted-foreground">{c.customerCode}</p>
-          </div>
+        <div className="min-w-0">
+          <p className={cn('flex items-center gap-1.5 truncate font-semibold', CUSTOMER_SOURCE[c.source ?? 'ADMIN'].text)}>
+            {c.fullName}
+            <span className={cn(SOURCE_BADGE_CLASS, CUSTOMER_SOURCE[c.source ?? 'ADMIN'].badge)}>{CUSTOMER_SOURCE[c.source ?? 'ADMIN'].label}</span>
+          </p>
+          <p className="text-xs text-muted-foreground">{c.customerCode}</p>
         </div>
       ),
     },
@@ -85,6 +82,7 @@ export default function CustomersListPage() {
           <FilterBar>
             <SearchInput value={list.state.search} onChange={list.setSearch} placeholder="Name, mobile, ID, address, PIN…" className="sm:w-80" />
             <SelectFilter placeholder="All types" value={list.state.filters.customerType} onChange={(v) => list.setFilter('customerType', v)} options={[{ value: 'INDIVIDUAL', label: 'Individual' }, { value: 'BUSINESS', label: 'Business' }]} className="sm:w-36" />
+            <SelectFilter placeholder={SOURCE_FILTER.PLACEHOLDER} value={list.state.filters.source} onChange={(v) => list.setFilter('source', v)} options={SOURCE_FILTER.CUSTOMER_OPTIONS} className="sm:w-36" />
             <SelectFilter placeholder="Any status" value={list.state.filters.status} onChange={(v) => list.setFilter('status', v)} options={['ACTIVE', 'INACTIVE', 'SUSPENDED'].map((s) => ({ value: s, label: humanize(s) }))} className="sm:w-36" />
           </FilterBar>
         }

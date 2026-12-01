@@ -1,4 +1,4 @@
-/// Bookings tab (upcoming/past), booking tracking detail and booking confirmation.
+/// Bookings tab (today/upcoming/completed), booking tracking detail and booking confirmation.
 library;
 
 import 'package:flutter/material.dart';
@@ -15,6 +15,7 @@ import '../../../shared/themes/app_theme.dart';
 import '../../../shared/widgets/app_widgets.dart';
 import '../../catalog/presentation/catalog_providers.dart';
 import '../../catalog/presentation/services_screen.dart';
+import '../../finance/presentation/finance_screens.dart' show PayLaterNotice;
 import '../domain/booking_entities.dart';
 import 'booking_providers.dart';
 import 'booking_widgets.dart';
@@ -24,21 +25,31 @@ class BookingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => DefaultTabController(
-        length: 2,
+        length: BookingTab.values.length,
         child: Scaffold(
-          appBar: pageAppBar(context, title: 'My bookings', subtitle: 'Track and manage your service visits', bottom: const SegmentedTabs(labels: ['Upcoming', 'Past'])),
-          body: const TabBarView(children: [_BookingList(tab: 'upcoming'), _BookingList(tab: 'past')]),
+          appBar: pageAppBar(
+            context,
+            title: BookingTabTexts.title,
+            subtitle: BookingTabTexts.subtitle,
+            bottom: const SegmentedTabs(labels: [BookingTabTexts.today, BookingTabTexts.upcoming, BookingTabTexts.completed]),
+          ),
+          body: TabBarView(children: [for (final tab in BookingTab.values) _BookingList(tab: tab)]),
         ),
       );
 }
 
 class _BookingList extends ConsumerWidget {
   const _BookingList({required this.tab});
-  final String tab;
+  final BookingTab tab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(myBookingsProvider(tab));
+    final (emptyTitle, emptyHint) = switch (tab) {
+      BookingTab.today => (BookingTabTexts.todayEmpty, BookingTabTexts.todayEmptyHint),
+      BookingTab.upcoming => (BookingTabTexts.upcomingEmpty, BookingTabTexts.upcomingEmptyHint),
+      BookingTab.completed => (BookingTabTexts.completedEmpty, BookingTabTexts.completedEmptyHint),
+    };
     return RefreshIndicator(
       onRefresh: () => ref.refresh(myBookingsProvider(tab).future),
       child: AsyncBody<List<BookingSummary>>(
@@ -49,10 +60,10 @@ class _BookingList extends ConsumerWidget {
             ? ListView(children: [
                 const SizedBox(height: 80),
                 EmptyView(
-                  title: tab == 'upcoming' ? 'No upcoming bookings' : 'No past bookings',
-                  message: tab == 'upcoming' ? 'Book a service and track it here.' : 'Completed and cancelled bookings appear here.',
+                  title: emptyTitle,
+                  message: emptyHint,
                   icon: Icons.event_note_outlined,
-                  action: tab == 'upcoming' ? 'Book a service' : null,
+                  action: tab == BookingTab.completed ? null : BookingTabTexts.bookService,
                   onAction: () => startBooking(context, ref),
                 ),
               ])
@@ -86,9 +97,8 @@ class BookingDetailScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(bookingDetailProvider(bookingId)),
           data: (b) {
             final s = b.summary;
-            final unpaidInvoice = b.invoices.where((i) => i.balance > 0 && i.status != PaymentState.invoiceCancelled && i.status != PaymentState.invoiceDraft).firstOrNull;
-            final payable = Fmt.ceilRupee((unpaidInvoice?.balance ?? 0) - b.pendingVerification);
-            final canPayPrepaid = s.status == BookingStatus.pendingPayment && s.estimatedTotal > 0;
+            final hasBill = b.invoices.any((i) => i.status != PaymentState.invoiceCancelled);
+            final canPayPrepaid = s.canPayNow && !hasBill;
             final canAddPhotos = BookingStatus.customerCancellable.contains(s.status);
             final showTechnician = b.technicianName != null || BookingStatus.trackingSteps.take(2).contains(s.status);
             const money = TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppColors.navy);
@@ -169,14 +179,17 @@ class BookingDetailScreen extends ConsumerWidget {
                   ),
                 ),
               ],
-              if (canPayPrepaid || (unpaidInvoice != null && payable > 0)) ...[
+              if (canPayPrepaid) ...[
                 const SizedBox(height: Space.md),
                 PrimaryButton(
-                  label: 'Pay ${Fmt.money(unpaidInvoice == null ? s.estimatedTotal : payable)}',
+                  label: 'Pay ${Fmt.money(s.amountDue!)}',
                   icon: Icons.account_balance_wallet_rounded,
                   color: AppColors.green,
-                  onPressed: () => context.push(AppRoutes.payment, extra: (bookingId: s.id, invoiceId: unpaidInvoice?.id, amount: unpaidInvoice == null ? s.estimatedTotal : payable, label: unpaidInvoice?.number ?? s.number, method: null, technician: b.technicianName)),
+                  onPressed: () => context.push(AppRoutes.payment, extra: (bookingId: s.id, amount: s.amountDue!, label: s.number, method: s.paymentMethod == PaymentMethods.upi ? PaymentMethods.upi : null)),
                 ),
+              ] else if ((s.amountDue ?? 0) > 0) ...[
+                const SizedBox(height: Space.md),
+                PayLaterNotice(amount: s.amountDue!),
               ],
               const SizedBox(height: Space.md),
               Row(children: [
@@ -224,13 +237,16 @@ class BookingDetailScreen extends ConsumerWidget {
   }
 }
 
-class BookingSuccessScreen extends StatelessWidget {
+class BookingSuccessScreen extends ConsumerWidget {
   const BookingSuccessScreen({super.key, required this.booking});
   final BookingSummary? booking;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context).textTheme;
+    // Live copy: the Pay button goes away once a payment has been submitted.
+    final created = booking;
+    final current = created == null ? null : ref.watch(bookingDetailProvider(created.id)).value?.summary ?? created;
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
@@ -252,6 +268,15 @@ class BookingSuccessScreen extends StatelessWidget {
             const SizedBox(height: Space.md),
             Text('We’ll notify you when a technician is assigned.', textAlign: TextAlign.center, style: t.bodyMedium),
             const Spacer(),
+            if (current != null && current.canPayNow) ...[
+              PrimaryButton(
+                label: 'Pay ${Fmt.money(current.amountDue!)}',
+                icon: Icons.account_balance_wallet_rounded,
+                color: AppColors.green,
+                onPressed: () => context.push(AppRoutes.payment, extra: (bookingId: current.id, amount: current.amountDue!, label: current.number, method: current.paymentMethod == PaymentMethods.upi ? PaymentMethods.upi : null)),
+              ),
+              const SizedBox(height: Space.sm),
+            ],
             if (booking != null) PrimaryButton(label: 'Track booking', icon: Icons.near_me_rounded, onPressed: () => context.go(AppRoutes.bookingPath(booking!.id))),
             const SizedBox(height: Space.sm),
             OutlinedButton(onPressed: () => context.go(AppRoutes.home), child: const Text('Back to home')),

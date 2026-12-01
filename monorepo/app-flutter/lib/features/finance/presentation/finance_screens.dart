@@ -26,8 +26,8 @@ import 'finance_providers.dart';
 import '../data/razorpay_checkout.dart';
 import '../../auth/presentation/auth_provider.dart';
 
-/// [method]: preselected payment method; Razorpay opens its checkout as soon as the screen shows.
-typedef PaymentArgs = ({int? bookingId, int? invoiceId, double amount, String label, String? method, String? technician});
+/// Paying for a booking. [method]: preselected method; Razorpay opens its checkout as soon as the screen shows.
+typedef PaymentArgs = ({int bookingId, double amount, String label, String? method});
 
 class PaymentScreen extends ConsumerStatefulWidget {
   const PaymentScreen({super.key, required this.args});
@@ -43,9 +43,6 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   // One key per screen visit: retries after a network failure cannot create duplicates.
   final String _idempotencyKey = '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
   XFile? _screenshot;
-  final _paidTo = TextEditingController();
-  final _cashNote = TextEditingController();
-  DateTime _paidOn = DateTime.now();
   bool _submitting = false;
   bool _payingOnline = false;
 
@@ -56,7 +53,6 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   @override
   void initState() {
     super.initState();
-    _paidTo.text = widget.args.technician ?? '';
     // Methods and the UPI ID may have been changed in the admin panel since the app started.
     Future.microtask(() => mounted ? ref.invalidate(publicSettingsProvider) : null);
     if (widget.args.method == PaymentMethods.razorpay) WidgetsBinding.instance.addPostFrameCallback((_) => _payOnline());
@@ -68,7 +64,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     setState(() => _payingOnline = true);
     final repo = ref.read(financeRepositoryProvider);
     try {
-      final order = await repo.createRazorpayOrder(bookingId: widget.args.bookingId, invoiceId: widget.args.invoiceId);
+      final order = await repo.createRazorpayOrder(bookingId: widget.args.bookingId);
       final settings = ref.read(publicSettingsProvider).value;
       final user = ref.read(authControllerProvider).user;
       final result = await RazorpayCheckout().open(
@@ -100,13 +96,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   void dispose() {
     _ref.dispose();
     _amount.dispose();
-    _paidTo.dispose();
-    _cashNote.dispose();
     super.dispose();
   }
-
-  /// Cash is given after the service, so it applies to invoices and not to prepaying a new booking.
-  bool get _cashAllowed => widget.args.invoiceId != null;
 
   double get _payAmount {
     final typed = double.tryParse(_amount.text) ?? 0;
@@ -119,44 +110,6 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     if (!mounted) return;
     if (!opened) return showAppSnack(context, PaymentMethods.noUpiApp, error: true);
     setState(() => _paid = true);
-  }
-
-  Future<void> _submitCash() async {
-    final invoiceId = widget.args.invoiceId;
-    if (invoiceId == null || _submitting || !_form.currentState!.validate()) return;
-    final amount = double.parse(_amount.text);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text(PaymentMethods.cashConfirmTitle),
-        content: Text('Confirm that you gave ${Fmt.money(amount)} in cash to ${_paidTo.text.trim()} on ${Fmt.dateOnly(Fmt.ymd(_paidOn))}.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not yet')),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yes, submit')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _submitting = true);
-    try {
-      await ref.read(financeRepositoryProvider).submitCash(
-            invoiceId: invoiceId,
-            amount: amount,
-            paidTo: _paidTo.text,
-            paidOn: _paidOn,
-            note: _cashNote.text,
-            photoPath: _screenshot?.path,
-            idempotencyKey: '$_idempotencyKey-cash',
-          );
-      _refreshPaymentViews();
-      if (!mounted) return;
-      showAppSnack(context, PaymentMethods.submitted);
-      context.pop();
-    } on ApiException catch (e) {
-      if (mounted) showAppSnack(context, e.message, error: true);
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
   }
 
   Widget _amountField(String label) => TextFormField(
@@ -175,41 +128,6 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         icon: Icon(_screenshot == null ? Icons.image_outlined : Icons.check_circle, color: _screenshot == null ? null : AppColors.green),
         label: Text(_screenshot == null ? label : PaymentMethods.photoAttached),
       );
-
-  Future<void> _pickCashDate() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(context: context, initialDate: _paidOn, firstDate: now.subtract(Limits.cashDateRange), lastDate: now);
-    if (picked != null && mounted) setState(() => _paidOn = picked);
-  }
-
-  List<Widget> _cashForm(TextTheme t) => [
-        Text(PaymentMethods.cashFormTitle, style: t.titleMedium),
-        Text(PaymentMethods.cashNote, style: t.bodySmall),
-        const SizedBox(height: Space.md),
-        _amountField(PaymentMethods.cashAmountLabel),
-        const SizedBox(height: Space.md),
-        TextFormField(
-          controller: _paidTo,
-          maxLength: Limits.nameMax,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: PaymentMethods.cashPaidToLabel, counterText: ''),
-          validator: Validators.name,
-        ),
-        const SizedBox(height: Space.md),
-        InkWell(
-          onTap: _pickCashDate,
-          child: InputDecorator(
-            decoration: const InputDecoration(labelText: PaymentMethods.cashDateLabel, suffixIcon: Icon(Icons.calendar_today_rounded, size: 18)),
-            child: Text(Fmt.dateOnly(Fmt.ymd(_paidOn))),
-          ),
-        ),
-        const SizedBox(height: Space.md),
-        TextFormField(controller: _cashNote, maxLength: Limits.paymentNoteMax, minLines: 1, maxLines: 3, decoration: const InputDecoration(labelText: PaymentMethods.cashNoteLabel, counterText: ''), validator: Validators.length(0, Limits.paymentNoteMax)),
-        const SizedBox(height: Space.md),
-        _photoButton(PaymentMethods.cashPhotoLabel),
-        const SizedBox(height: Space.xl),
-        PrimaryButton(label: PaymentMethods.submitLabel, icon: Icons.check_rounded, color: AppColors.green, loading: _submitting, onPressed: _submitCash),
-      ];
 
   List<Widget> _upiSteps(PublicSettings settings, TextTheme t) {
     final hasUpiId = settings.upiId.isNotEmpty;
@@ -272,7 +190,6 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     try {
       await ref.read(financeRepositoryProvider).submitUpi(
             bookingId: widget.args.bookingId,
-            invoiceId: widget.args.invoiceId,
             amount: double.parse(_amount.text),
             reference: _ref.text,
             screenshotPath: _screenshot?.path,
@@ -293,7 +210,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   Widget build(BuildContext context) {
     final settings = ref.watch(publicSettingsProvider).value;
     final t = Theme.of(context).textTheme;
-    final available = settings == null ? const <String>[] : PaymentMethodTiles.available(settings, cash: _cashAllowed);
+    final available = settings == null ? const <String>[] : PaymentMethodTiles.available(settings);
     final method = available.contains(_method) ? _method : available.firstOrNull;
     return Scaffold(
       appBar: AppBar(title: const Text('Make a payment')),
@@ -312,12 +229,11 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
           const SizedBox(height: Space.xl),
           Text('Choose payment method', style: t.titleMedium),
           const SizedBox(height: Space.sm),
-          if (settings == null) const LinearProgressIndicator() else PaymentMethodTiles(settings: settings, cash: _cashAllowed, selected: method, onSelect: (m) => setState(() => _method = m)),
+          if (settings == null) const LinearProgressIndicator() else PaymentMethodTiles(settings: settings, selected: method, onSelect: (m) => setState(() => _method = m)),
           const SizedBox(height: Space.lg),
           if (method == PaymentMethods.razorpay)
             PrimaryButton(label: 'Pay ${Fmt.money(widget.args.amount)} online', icon: Icons.lock_rounded, color: AppColors.green, loading: _payingOnline, onPressed: _payOnline),
           if (method == PaymentMethods.upi && settings != null) ..._upiSteps(settings, t),
-          if (method == PaymentMethods.cash) ..._cashForm(t),
         ]),
       ),
     );
@@ -347,15 +263,12 @@ class InvoicesScreen extends ConsumerWidget {
                 itemBuilder: (_, i) {
                   final inv = list[i];
                   return AppCard(
-                    onTap: () {
-                      ref.invalidate(publicSettingsProvider);
-                      context.push(AppRoutes.invoicePath(inv.id));
-                    },
+                    onTap: () => context.push(AppRoutes.invoicePath(inv.id)),
                     child: Row(children: [
                       const IconBox(Icons.receipt_long_rounded),
                       const SizedBox(width: Space.md),
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(inv.number, style: Theme.of(context).textTheme.titleSmall), Text(Fmt.date(inv.date), style: Theme.of(context).textTheme.bodySmall)])),
-                      Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Row(mainAxisSize: MainAxisSize.min, children: [Text(Fmt.money(inv.grandTotal), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)), const SizedBox(width: Space.sm), PaymentBadge(inv.paymentState)])]),
+                      Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Row(mainAxisSize: MainAxisSize.min, children: [Text(Fmt.money(inv.grandTotal), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)), const SizedBox(width: Space.sm), PaymentBadge(inv.listState)])]),
                     ]),
                   );
                 },
@@ -372,15 +285,11 @@ class InvoiceDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(invoiceProvider(invoiceId));
-    final settings = ref.watch(publicSettingsProvider).value;
     final t = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Invoice')),
       body: RefreshIndicator(
-        onRefresh: () {
-          ref.invalidate(publicSettingsProvider);
-          return ref.refresh(invoiceProvider(invoiceId).future);
-        },
+        onRefresh: () => ref.refresh(invoiceProvider(invoiceId).future),
         child: AsyncBody<Invoice>(
         value: value,
         keepDataOnError: true,
@@ -437,16 +346,7 @@ class InvoiceDetailScreen extends ConsumerWidget {
           ],
           if (inv.payable > 0) ...[
             const SizedBox(height: Space.xl),
-            Text('Pay ${Fmt.money(inv.payable)}', style: t.titleMedium),
-            const SizedBox(height: Space.sm),
-            if (settings == null)
-              const LinearProgressIndicator()
-            else
-              PaymentMethodTiles(
-                settings: settings,
-                cash: true,
-                onSelect: (m) => context.push(AppRoutes.payment, extra: (bookingId: null, invoiceId: inv.id, amount: inv.payable, label: inv.number, method: m, technician: inv.technicianName)),
-              ),
+            PayLaterNotice(amount: inv.payable, toTechnician: inv.bookingNumber != null),
           ],
         ]),
         ),
@@ -670,13 +570,38 @@ class RemindersScreen extends ConsumerWidget {
 }
 
 /// UPI / online choices that the office has switched on. UI only.
+/// Tells the customer how an amount not paid while booking is settled; nothing is paid from here.
+class PayLaterNotice extends StatelessWidget {
+  const PayLaterNotice({super.key, required this.amount, this.toTechnician = true});
+  final double amount;
+
+  /// A job's amount is collected by its technician; other invoices are paid at the office.
+  final bool toTechnician;
+
+  @override
+  Widget build(BuildContext context) {
+    final money = Fmt.money(amount);
+    return AppCard(
+      color: AppColors.blueSoft,
+      border: false,
+      child: Row(children: [
+        IconBox(toTechnician ? Icons.engineering_rounded : Icons.storefront_rounded, background: Colors.white),
+        const SizedBox(width: Space.md),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(toTechnician ? PaymentMethods.payTechnician(money) : PaymentMethods.payOffice(money), style: Theme.of(context).textTheme.titleSmall),
+            Text(toTechnician ? PaymentMethods.payTechnicianHint : PaymentMethods.payOfficeHint, style: Theme.of(context).textTheme.bodySmall),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
 class PaymentMethodTiles extends StatelessWidget {
-  const PaymentMethodTiles({super.key, required this.settings, required this.onSelect, this.selected, this.cash = false});
+  const PaymentMethodTiles({super.key, required this.settings, required this.onSelect, this.selected});
   final PublicSettings settings;
   final ValueChanged<String> onSelect;
-
-  /// Whether paying the technician in cash makes sense here.
-  final bool cash;
 
   /// Highlighted method; null shows plain tiles that open the payment screen.
   final String? selected;
@@ -684,16 +609,15 @@ class PaymentMethodTiles extends StatelessWidget {
   static const Map<String, (IconData, String, String)> _display = {
     PaymentMethods.upi: (Icons.qr_code_2_rounded, PaymentMethods.upiTitle, PaymentMethods.upiHint),
     PaymentMethods.razorpay: (Icons.credit_card_rounded, PaymentMethods.onlineTitle, PaymentMethods.onlineHint),
-    PaymentMethods.cash: (Icons.payments_outlined, PaymentMethods.cashTitle, PaymentMethods.cashHint),
   };
 
-  static List<String> available(PublicSettings s, {bool cash = false}) =>
-      [if (s.upiEnabled) PaymentMethods.upi, if (s.razorpayEnabled) PaymentMethods.razorpay, if (cash && s.cashEnabled) PaymentMethods.cash];
+  static List<String> available(PublicSettings s) =>
+      [if (s.upiEnabled) PaymentMethods.upi, if (s.razorpayEnabled) PaymentMethods.razorpay];
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final methods = available(settings, cash: cash);
+    final methods = available(settings);
     if (methods.isEmpty) return Text(PaymentMethods.noneAvailable, style: t.bodyMedium);
     return Column(children: [
       for (final m in methods)

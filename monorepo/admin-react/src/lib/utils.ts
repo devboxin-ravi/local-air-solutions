@@ -6,7 +6,7 @@ import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { format, formatDistanceToNow, parseISO } from 'date-fns';
 import { config } from '@/config';
-import { DATE_FORMATS, LOCALE } from '@/constants/ui';
+import { COORDINATES, DATE_FORMATS, LOCALE, MESSAGES, PATTERNS } from '@/constants/ui';
 
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 
@@ -84,10 +84,36 @@ export const initials = (name?: string | null): string =>
 export const assetUrl = (path?: string | null): string | undefined =>
   !path ? undefined : /^https?:\/\//.test(path) ? path : `${config.assetBaseUrl}${path}`;
 
+const within = (n: number, range: { MIN: number; MAX: number }): boolean => n >= range.MIN && n <= range.MAX;
+
+/** Reads "latitude, longitude" (as copied from Google Maps); null when malformed or outside India. */
+export const parseCoordinates = (text: string): { latitude: number; longitude: number } | null => {
+  const match = PATTERNS.COORDINATES.exec(text);
+  if (!match) return null;
+  const latitude = Number(match[1]);
+  const longitude = Number(match[2]);
+  return within(latitude, COORDINATES.LATITUDE) && within(longitude, COORDINATES.LONGITUDE) ? { latitude, longitude } : null;
+};
+
+/** What is wrong with the text, or null when it is empty or a usable point. */
+export const coordinatesError = (text: string): string | null =>
+  !text.trim() || parseCoordinates(text) ? null : PATTERNS.COORDINATES.test(text) ? MESSAGES.COORDINATES_OUTSIDE : MESSAGES.COORDINATES;
+
+const hasValue = (v: unknown): boolean => v !== null && v !== undefined && v !== '';
+
+/** Saved values → the single-field text. A half-saved pair keeps its known half so it gets noticed. */
+export const formatCoordinates = (latitude: unknown, longitude: unknown): string =>
+  hasValue(latitude) || hasValue(longitude) ? [latitude, longitude].map((v) => (hasValue(v) ? String(Number(v)) : '')).join(', ') : '';
+
+/** Drops a pin on the exact point. */
+export const mapsPointUrl = (latitude: number, longitude: number): string => mapsSearchUrl(`${latitude},${longitude}`);
+
+export const mapsSearchUrl = (query: string): string => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+
 export const mapsDirectionsUrl = (lat?: number | string | null, lng?: number | string | null, fallbackQuery?: string): string =>
   lat && lng
     ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
-    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fallbackQuery ?? '')}`;
+    : mapsSearchUrl(fallbackQuery ?? '');
 
 export const downloadBlob = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob);

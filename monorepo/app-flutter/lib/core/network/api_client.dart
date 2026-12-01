@@ -110,7 +110,8 @@ class ApiClient {
       final err = body['error'] as Map<String, dynamic>;
       final details = <String, String>{};
       if (err['details'] is Map) (err['details'] as Map).forEach((k, v) => details['$k'] = '$v');
-      return ApiException(err['message'] as String? ?? Messages.genericError, statusCode: res.statusCode ?? 0, code: err['code'] as String? ?? 'ERROR', fieldErrors: details);
+      // "Some fields are invalid" helps nobody: say what is wrong with the first one.
+      return ApiException(details.values.firstOrNull ?? err['message'] as String? ?? Messages.genericError, statusCode: res.statusCode ?? 0, code: err['code'] as String? ?? 'ERROR', fieldErrors: details);
     }
     return ApiException(Messages.genericError, statusCode: res.statusCode ?? 0);
   }

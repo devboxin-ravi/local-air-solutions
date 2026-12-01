@@ -4,13 +4,13 @@
  */
 
 import { LedgerEntryType, Prisma } from '@prisma/client';
-import { AuditActions, ReferenceTypes } from '../constants';
+import { AuditActions, ReferenceTypes, Limits } from '../constants';
 import { FinanceRepository } from '../repositories/financeRepository';
 import { CustomerRepository } from '../repositories/customerRepository';
 import { Db, runInTransaction } from '../repositories/db';
 import type { AuthUser, RequestMeta } from '../models';
 import { NotFoundError } from '../utils/errors';
-import { moneyNumber, parseDateOnly, round2, toDecimal, toPageMeta, toPageParams } from '../utils/helpers';
+import { clip, moneyNumber, parseDateOnly, round2, toDecimal, toPageMeta, toPageParams } from '../utils/helpers';
 import { assertBranchAccess, resolveBranchScope } from './accessControl';
 import { SettingsService } from './settingsService';
 
@@ -46,7 +46,7 @@ export class LedgerService {
         referenceType: entry.referenceType ?? null,
         referenceId: entry.referenceId ?? null,
         referenceNumber: entry.referenceNumber ?? null,
-        description: entry.description,
+        description: clip(entry.description, Limits.LEDGER_TEXT_MAX),
         debit,
         credit,
         balanceAfter,

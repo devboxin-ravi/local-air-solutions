@@ -3,6 +3,7 @@
  */
 
 import { Prisma } from '@prisma/client';
+import { ReferenceTypes } from '../constants';
 import { Db, prisma } from './db';
 
 export const invoiceInclude = {
@@ -102,6 +103,11 @@ export class FinanceRepository {
     return { items, total };
   }
 
+  /** Who entered these payments, for showing where each was collected. */
+  findPaymentCreators(ids: number[], db: Db = prisma) {
+    return db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, userType: true, staffProfile: { select: { isTechnician: true } } } });
+  }
+
   findPayment(id: number, db: Db = prisma) {
     return db.payment.findUnique({ where: { id }, include: paymentInclude });
   }
@@ -115,8 +121,14 @@ export class FinanceRepository {
     return db.payment.findUnique({ where: { idempotencyKey: key }, include: paymentInclude });
   }
 
+  /** A live payment with this reference; a rejected one may be submitted again. */
   findPaymentByReference(method: Prisma.PaymentWhereInput['method'], referenceNumber: string, db: Db = prisma) {
-    return db.payment.findFirst({ where: { method, referenceNumber } });
+    return db.payment.findFirst({ where: { method, referenceNumber, status: { notIn: ['REJECTED', 'FAILED'] } } });
+  }
+
+  /** Payments that no longer count but still hold this reference (it is unique per method). */
+  findRejectedByReference(method: Prisma.PaymentWhereInput['method'], referenceNumber: string, db: Db = prisma) {
+    return db.payment.findMany({ where: { method, referenceNumber, status: { in: ['REJECTED', 'FAILED'] } }, select: { id: true, paymentNumber: true } });
   }
 
   createPayment(data: Prisma.PaymentUncheckedCreateInput, db: Db = prisma) {
@@ -230,8 +242,18 @@ export class FinanceRepository {
     return db.payment.updateMany({ where: { id: { in: paymentIds } }, data: { invoiceId } });
   }
 
-  sumVerifiedForBooking(bookingId: number, db: Db = prisma) {
-    return db.payment.aggregate({ where: { bookingId, status: 'VERIFIED' }, _sum: { amount: true } });
+  /** How much of each payment has been given back, including part refunds. */
+  async refundedByPayment(paymentIds: number[], db: Db = prisma): Promise<Map<number, number>> {
+    if (!paymentIds.length) return new Map();
+    const rows = await db.customerLedger.groupBy({ by: ['referenceId'], where: { entryType: 'REFUND', referenceType: ReferenceTypes.PAYMENT, referenceId: { in: paymentIds } }, _sum: { debit: true } });
+    return new Map(rows.map((r) => [r.referenceId as number, Number(r._sum.debit ?? 0)]));
+  }
+
+  /** Verified money kept for a booking, after refunds. */
+  async sumVerifiedForBooking(bookingId: number, db: Db = prisma): Promise<number> {
+    const payments = await db.payment.findMany({ where: { bookingId, status: 'VERIFIED' }, select: { id: true, amount: true } });
+    const refunded = await this.refundedByPayment(payments.map((p) => p.id), db);
+    return payments.reduce((sum, p) => sum + Number(p.amount) - (refunded.get(p.id) ?? 0), 0);
   }
 
   sumPendingForBooking(bookingId: number, db: Db = prisma) {
@@ -250,7 +272,7 @@ export class FinanceRepository {
     return db.payment.findMany({
       where: { bookingId },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, paymentNumber: true, method: true, amount: true, status: true, verificationNote: true },
+      select: { id: true, paymentNumber: true, method: true, amount: true, status: true, verificationNote: true, createdById: true },
     });
   }
 

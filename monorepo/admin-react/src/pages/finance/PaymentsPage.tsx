@@ -9,10 +9,10 @@ import { useListState } from '@/hooks/useListState';
 import { useManualPayment, usePaymentActions, usePaymentList, useReceivingAccounts } from '@/hooks/useFinance';
 import { useAuth } from '@/hooks/useAuth';
 import { ROUTES } from '@/constants/routes';
-import { MANUAL_PAYMENT, PAYMENT_METHODS, RECEIVE_PAYMENT, PLACEHOLDERS, ROW_ACTIONS } from '@/constants/ui';
+import { MANUAL_PAYMENT, PAYMENT_COLLECTION, PAYMENT_METHODS, RECEIVE_PAYMENT, PLACEHOLDERS, ROW_ACTIONS } from '@/constants/ui';
 import { assetUrl, formatDate, formatDateTime, formatMoney, formatMoneyExact, humanize, toNumber } from '@/lib/utils';
 import type { Payment } from '@/types';
-import { ConfirmDialog, Field, PageHeader, StatusBadge } from '@/components/common';
+import { Badge, ConfirmDialog, Field, PageHeader, StatusBadge } from '@/components/common';
 import { useFormErrors } from '@/hooks/useFormErrors';
 import { refundSchema } from '@/lib/validation';
 import { DataTable, RowActions, type Column } from '@/components/DataTable';
@@ -52,7 +52,20 @@ export default function PaymentsPage({ verification }: { verification?: boolean 
     { key: 'no', header: 'Payment', cell: (p) => <div><p className="font-semibold text-brand-navy">{p.paymentNumber}</p><p className="text-xs text-muted-foreground">{formatDateTime(p.createdAt ?? p.receivedAt)}</p></div> },
     { key: 'customer', header: 'Customer', cell: (p) => <div><p className="font-medium">{p.customer?.fullName}</p><p className="text-xs text-muted-foreground">{p.customer?.mobile}</p></div> },
     { key: 'for', header: 'For', cell: (p) => p.invoice?.invoiceNumber ?? p.booking?.bookingNumber ?? p.amcContract?.amcNumber ?? '—' },
-    { key: 'method', header: 'Method', cell: (p) => <div><p>{humanize(p.method)}</p>{p.receivingAccount && <p className="max-w-[200px] truncate text-xs text-muted-foreground" title={p.receivingAccount}>{p.receivingAccount}</p>}{p.receivedBy && <p className="text-xs text-muted-foreground">By {p.receivedBy}</p>}</div> },
+    { key: 'method', header: 'Method', cell: (p) => <div><p>{humanize(p.method)}</p>{p.receivingAccount && <p className="max-w-[200px] truncate text-xs text-muted-foreground" title={p.receivingAccount}>{p.receivingAccount}</p>}</div> },
+    {
+      key: 'collected',
+      header: PAYMENT_COLLECTION.HEADER,
+      cell: (p) => {
+        const source = p.collectionSource ? PAYMENT_COLLECTION.SOURCES[p.collectionSource] : null;
+        return (
+          <div className="space-y-1">
+            <p className="max-w-[180px] truncate font-medium" title={p.collectedBy ?? undefined}>{p.collectedBy ?? '—'}</p>
+            {source && <Badge tone={source.tone}>{source.label}</Badge>}
+          </div>
+        );
+      },
+    },
     { key: 'ref', header: 'Reference', cell: (p) => <div className="flex items-center gap-1.5"><span className="font-mono text-xs">{p.referenceNumber ?? '—'}</span>{p.proofPath && <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); setProof(p); }}><ImageIcon /> {RECEIVE_PAYMENT.VIEW_PROOF}</Button>}</div> },
     { key: 'amount', header: 'Amount', align: 'right', cell: (p) => <div><p className="num font-semibold">{formatMoney(p.amount)}</p>{toNumber(p.chargeAmount) > 0 && <p className="num text-xs text-muted-foreground">Charge {formatMoneyExact(p.chargeAmount)}</p>}</div> },
     { key: 'status', header: 'Status', cell: (p) => <div><StatusBadge status={p.status} />{p.verificationNote && <p className="mt-1 max-w-[180px] truncate text-[11px] text-muted-foreground" title={p.verificationNote}>{p.verificationNote}</p>}</div> },

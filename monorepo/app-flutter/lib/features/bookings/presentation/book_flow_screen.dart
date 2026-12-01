@@ -77,21 +77,23 @@ class BookFlowScreen extends ConsumerWidget {
                 SizedBox(
                   width: 180,
                   child: PrimaryButton(
-                    label: last ? 'Confirm booking' : 'Continue',
+                    label: !last ? 'Continue' : draft.paysNow ? PaymentMethods.bookAndPay : PaymentMethods.confirmBooking,
                     loading: flow.submitting,
                     onPressed: () async {
                       if (!last) {
                         ctrl.next();
                         return;
                       }
-                      final payOnline = flow.draft.paymentMethod == 'RAZORPAY';
-                      final amount = flow.draft.estimate;
-                      final created = await ctrl.submit();
-                      if (created == null || !context.mounted) return;
+                      final payNow = flow.draft.paysNow;
+                      final method = flow.draft.paymentMethod;
+                      final saved = await ctrl.submit();
+                      if (saved == null) return;
+                      final created = payNow ? await ctrl.withAmountDue(saved) : saved;
+                      if (!context.mounted) return;
                       final router = GoRouter.of(context);
                       router.go(AppRoutes.bookingSuccess, extra: created);
-                      // Chose "Pay online": open checkout on top of the confirmation screen.
-                      if (payOnline) unawaited(router.push(AppRoutes.payment, extra: (bookingId: created.id, invoiceId: null, amount: amount, label: created.number, method: PaymentMethods.razorpay, technician: null)));
+                      // Chose to pay now: open the payment on top of the confirmation screen.
+                      if (payNow && created.canPayNow) unawaited(router.push(AppRoutes.payment, extra: (bookingId: created.id, amount: created.amountDue!, label: created.number, method: method)));
                     },
                   ),
                 ),
@@ -408,10 +410,10 @@ class _ReviewStep extends ConsumerWidget {
     final address = (ref.watch(addressesProvider).value ?? const []).where((a) => a.id == draft.addressId).firstOrNull;
     final t = Theme.of(context).textTheme;
     final methods = <(String, String, IconData)>[
-      if (settings == null || settings.cashEnabled) ('CASH', 'Pay after service (cash/UPI to technician)', Icons.payments_outlined),
-      if (settings?.upiEnabled ?? true) ('UPI_MANUAL', 'Pay via UPI & share reference', Icons.qr_code_2_rounded),
-      // Online payment needs a known amount (repairs priced after inspection pay later).
-      if (settings?.razorpayEnabled == true && draft.estimate > 0) ('RAZORPAY', 'Pay online now (card / UPI / net banking)', Icons.credit_card_rounded),
+      if (settings == null || settings.cashEnabled) (PaymentMethods.cash, PaymentMethods.bookCash, Icons.payments_outlined),
+      // Paying now needs a known amount (repairs priced after inspection pay later).
+      if ((settings?.upiEnabled ?? true) && (draft.estimate > 0 || settings?.cashEnabled == false)) (PaymentMethods.upi, PaymentMethods.bookUpi, Icons.qr_code_2_rounded),
+      if (settings?.razorpayEnabled == true && draft.estimate > 0) (PaymentMethods.razorpay, PaymentMethods.bookOnline, Icons.credit_card_rounded),
     ];
     if (!methods.any((m) => m.$1 == draft.paymentMethod) && methods.isNotEmpty) draft.paymentMethod = methods.first.$1;
 
@@ -424,7 +426,7 @@ class _ReviewStep extends ConsumerWidget {
           ...draft.lines.values.map((l) => InfoRow(label: '${l.service.name} × ${l.qty}', value: l.service.billablePrice > 0 ? Fmt.money(l.service.billablePrice * l.qty) : priceText(l.service))),
           const Divider(height: Space.xl),
           InfoRow(label: 'Estimated total', value: draft.estimate > 0 ? Fmt.money(draft.estimate) : 'On inspection', bold: true, valueColor: AppColors.blue),
-          Text('GST is added on the final invoice where applicable.', style: t.bodySmall),
+          Text(draft.paysNow ? PaymentMethods.gstNow : PaymentMethods.gstLater, style: t.bodySmall),
         ]),
       ),
       const SizedBox(height: Space.md),

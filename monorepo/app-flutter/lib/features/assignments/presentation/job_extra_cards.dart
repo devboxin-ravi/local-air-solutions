@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/themes/app_theme.dart';
@@ -79,11 +80,15 @@ class _ExtraWorkSheetState extends ConsumerState<_ExtraWorkSheet> {
     super.dispose();
   }
 
-  void _setQuantity(int id, int quantity) => setState(() => quantity <= 0 ? _picked.remove(id) : _picked[id] = quantity);
+  void _setQuantity(int id, int quantity) => setState(() => quantity <= 0 ? _picked.remove(id) : _picked[id] = quantity.clamp(1, Limits.quantityMax));
 
   Future<void> _save() async {
     if (_picked.isEmpty && _note.text.trim().isEmpty) {
       setState(() => _error = 'Select a service or describe the extra work.');
+      return;
+    }
+    if (_picked.length > Limits.extraWorkServicesMax) {
+      setState(() => _error = JobFormTexts.tooManyServices);
       return;
     }
     setState(() {
@@ -143,7 +148,7 @@ class _ExtraWorkSheetState extends ConsumerState<_ExtraWorkSheet> {
               },
             ),
           ),
-          TextField(controller: _note, maxLength: 500, minLines: 1, maxLines: 3, decoration: const InputDecoration(labelText: 'Extra work note', counterText: '')),
+          TextField(controller: _note, maxLength: Limits.extraWorkNoteMax, minLines: 1, maxLines: 3, decoration: const InputDecoration(labelText: 'Extra work note', counterText: '')),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: Space.sm), child: Text(_error!, style: t.bodyMedium?.copyWith(color: AppColors.red))),
           const SizedBox(height: Space.sm),
           PrimaryButton(label: 'Add to job', icon: Icons.check_rounded, loading: _busy, onPressed: _save),
@@ -209,7 +214,7 @@ class _FindingSheetState extends ConsumerState<_FindingSheet> {
   }
 
   Future<void> _save() async {
-    if (_finding.text.trim().length < 3) {
+    if (_finding.text.trim().length < Limits.reasonMin) {
       setState(() => _error = 'Describe what you found.');
       return;
     }
@@ -237,7 +242,7 @@ class _FindingSheetState extends ConsumerState<_FindingSheet> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('Record a finding', style: t.titleLarge),
         const SizedBox(height: Space.sm),
-        TextField(controller: _finding, autofocus: true, maxLength: 900, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'What did you find, and what did the customer decide?')),
+        TextField(controller: _finding, autofocus: true, maxLength: Limits.findingMax, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'What did you find, and what did the customer decide?')),
         const SizedBox(height: Space.sm),
         Text('Remind to follow up', style: t.titleSmall),
         Wrap(spacing: Space.sm, children: [

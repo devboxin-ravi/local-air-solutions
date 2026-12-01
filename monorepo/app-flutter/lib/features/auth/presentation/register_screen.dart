@@ -57,7 +57,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           );
       // Router redirect takes the user into the app once authenticated.
     } on ApiException catch (e) {
-      setState(() => _error = e.fieldErrors.isNotEmpty ? e.fieldErrors.values.first : e.message);
+      if (mounted) setState(() => _error = e.fieldErrors.isNotEmpty ? e.fieldErrors.values.first : e.message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -90,7 +90,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             TextFormField(
               controller: _pw,
               obscureText: _obscure,
-              decoration: InputDecoration(labelText: 'Password *', helperText: Messages.password, prefixIcon: const Icon(Icons.lock_outline), suffixIcon: IconButton(icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined), onPressed: () => setState(() => _obscure = !_obscure))),
+              maxLength: Limits.passwordMax,
+              decoration: InputDecoration(counterText: '', labelText: 'Password *', helperText: Messages.password, prefixIcon: const Icon(Icons.lock_outline), suffixIcon: IconButton(icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined), onPressed: () => setState(() => _obscure = !_obscure))),
               validator: Validators.password,
             ),
             const SizedBox(height: Space.xxl),

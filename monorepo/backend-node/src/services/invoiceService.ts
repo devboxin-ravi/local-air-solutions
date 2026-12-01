@@ -5,7 +5,7 @@
  */
 
 import { Prisma } from '@prisma/client';
-import { AuditActions, ErrorMessages, NotificationEvents, NumberPrefixes, ReferenceTypes } from '../constants';
+import { AuditActions, ErrorMessages, NotificationEvents, NumberPrefixes, ReferenceTypes, Limits } from '../constants';
 import { FinanceRepository } from '../repositories/financeRepository';
 import { BookingRepository } from '../repositories/bookingRepository';
 import { CustomerRepository } from '../repositories/customerRepository';
@@ -13,7 +13,7 @@ import { MasterDataRepository } from '../repositories/masterDataRepository';
 import { Db, nextSequence, runInTransaction } from '../repositories/db';
 import type { AuthUser, InvoiceLineInput, InvoiceTotals, RequestMeta } from '../models';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../utils/errors';
-import { formatDocNumber, formatInr, moneyNumber, parseDateOnly, round2, toPageMeta, toPageParams } from '../utils/helpers';
+import { clip, formatDocNumber, formatInr, moneyNumber, parseDateOnly, round2, toPageMeta, toPageParams } from '../utils/helpers';
 import { logger } from '../utils/logger';
 import { assertBranchAccess, resolveBranchScope } from './accessControl';
 import { LedgerService } from './ledgerService';
@@ -235,7 +235,8 @@ export class InvoiceService {
 
     // Prepaid payments already verified against the booking/AMC are applied to this invoice.
     const prepaid = await this.repo.findUnappliedVerifiedPayments({ bookingId: args.bookingId, amcContractId: args.amcContractId }, tx);
-    const prepaidSum = moneyNumber(prepaid.reduce((s, p) => s + Number(p.amount), 0));
+    const refunded = await this.repo.refundedByPayment(prepaid.map((p) => p.id), tx);
+    const prepaidSum = moneyNumber(prepaid.reduce((s, p) => s + Number(p.amount) - (refunded.get(p.id) ?? 0), 0));
     const amountPaid = Math.min(prepaidSum, totals.grandTotal);
     const balanceDue = r2(totals.grandTotal - amountPaid);
     const data = {
@@ -449,7 +450,7 @@ export class InvoiceService {
       const locked = await this.repo.lockInvoice(id, tx);
       if (!locked || locked.status === 'CANCELLED') throw new BusinessRuleError(ErrorMessages.INVOICE_CANCELLED);
       if (Number(locked.amountPaid) > 0) throw new BusinessRuleError(ErrorMessages.INVOICE_HAS_PAYMENTS);
-      await this.repo.updateInvoice(id, { status: 'CANCELLED', cancelledAt: new Date(), balanceDue: 0, notes: `${locked.notes ? `${locked.notes}\n` : ''}Cancelled: ${reason}` }, tx);
+      await this.repo.updateInvoice(id, { status: 'CANCELLED', cancelledAt: new Date(), balanceDue: 0, notes: clip(`${locked.notes ? `${locked.notes}\n` : ''}Cancelled: ${reason}`, Limits.NOTES_MAX) }, tx);
       await this.stock.restore(tx, inv.items);
       await this.ledger.post(tx, {
         customerId: locked.customerId,

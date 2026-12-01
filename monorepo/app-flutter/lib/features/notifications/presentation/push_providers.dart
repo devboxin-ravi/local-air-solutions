@@ -20,6 +20,7 @@ final deviceTokenRepositoryProvider = Provider<DeviceTokenRepository>((_) => Dev
 /// refreshes the in-app list when a message arrives, and opens its page when one is tapped.
 final pushRegistrationProvider = Provider<PushRegistration>((ref) {
   final push = PushRegistration(ref);
+  ref.read(authControllerProvider.notifier).beforeLogout = push.unregister;
   ref.listen<int?>(sessionUserIdProvider, (_, userId) => userId == null ? push._signedOut() : push._signedIn(), fireImmediately: true);
   ref.onDispose(push._dispose);
   return push;

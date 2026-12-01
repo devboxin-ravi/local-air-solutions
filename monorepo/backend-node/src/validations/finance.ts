@@ -97,11 +97,13 @@ export const customerUpiSubmitSchema = z
   .refine((v) => !!(v.bookingId || v.invoiceId || v.amcContractId), { message: ValidationMessages.PAYMENT_TARGET, path: ['invoiceId'] });
 
 const upiAccountKey = z.coerce.number().int().min(1).max(2);
-export const paymentVerifySchema = z.object({ approve: z.boolean(), note: notes, account: upiAccountKey.optional() });
+export const paymentVerifySchema = z
+  .object({ approve: z.boolean(), note: notes, account: upiAccountKey.optional() })
+  .refine((v) => v.approve || (v.note ?? '').length >= 3, { message: ValidationMessages.REJECT_REASON, path: ['note'] });
 
 /** Technician records money collected at the customer's place. */
 export const jobCollectSchema = z
-  .object({ method: z.enum(['UPI_MANUAL', 'CASH']), account: upiAccountKey.optional(), referenceNumber: optionalPaymentReference })
+  .object({ method: z.enum(['UPI_MANUAL', 'CASH']), account: upiAccountKey.optional(), amount: rupees.optional(), referenceNumber: optionalPaymentReference })
   .refine((v) => v.method === 'CASH' || !!v.referenceNumber, { message: 'UPI reference number is required', path: ['referenceNumber'] });
 export const paymentRefundSchema = z.object({ amount: money.refine((v) => v > 0), reason: trimmed(3, Limits.NOTES_MAX) });
 export const paymentListQuery = listQuery.extend({
@@ -110,15 +112,6 @@ export const paymentListQuery = listQuery.extend({
   customerId: z.coerce.number().int().positive().optional(),
   from: dateOnly.optional(),
   to: dateOnly.optional(),
-});
-
-/** Customer reports cash given for an invoice (multipart, so numbers arrive as text). */
-export const cashSubmitSchema = z.object({
-  invoiceId: z.coerce.number().int().positive(),
-  amount: rupees.refine((v) => v > 0),
-  paidTo: name,
-  paidOn: pastOrToday,
-  note: optionalTrimmed(500),
 });
 
 export const razorpayOrderSchema = z.object({ invoiceId: id.optional().nullable(), bookingId: id.optional().nullable(), amcContractId: id.optional().nullable() });

@@ -3,14 +3,15 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/constants/app_constants.dart';
 
 import '../../../core/network/api_client.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_entity.dart';
-import '../../notifications/presentation/push_providers.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>((_) => AuthRepository());
 
@@ -18,6 +19,10 @@ final authControllerProvider = NotifierProvider<AuthController, AuthState>(AuthC
 
 class AuthController extends Notifier<AuthState> {
   StreamSubscription<void>? _expiredSub;
+
+  /// Runs while the session is still valid, just before logging out. Set by features that depend
+  /// on this provider (push registration): reading them from here would be a circular dependency.
+  Future<void> Function()? beforeLogout;
 
   AuthRepository get _repo => ref.read(authRepositoryProvider);
 
@@ -57,9 +62,19 @@ class AuthController extends Notifier<AuthState> {
       _apply(await _repo.register(fullName: fullName, mobile: mobile, email: email, password: password, address: address));
 
   Future<void> logout() async {
-    await ref.read(pushRegistrationProvider).unregister();
-    await _repo.logout();
-    state = AuthState.signedOut;
+    try {
+      await beforeLogout?.call().timeout(Limits.logoutHookTimeout);
+    } catch (e) {
+      debugPrint('Before-logout step failed: $e');
+    }
+    try {
+      await _repo.logout();
+    } catch (e) {
+      debugPrint('Logout clean-up failed: $e');
+    } finally {
+      // Whatever happened above, the user asked to leave the signed-in screens.
+      state = AuthState.signedOut;
+    }
   }
 
   void cancelOtp() => state = AuthState.signedOut;

@@ -77,6 +77,10 @@ class Invoice {
   /// What the customer should see.
   String get paymentState => isCancelled ? status : PaymentState.of(total: grandTotal, balance: balanceDue, pending: pendingVerification);
 
+  /// Badge in the invoice list. A generated invoice reads Approved until money is received;
+  /// the invoice page still shows the payment itself as due or pending.
+  String get listState => const [PaymentState.unpaid, PaymentState.pendingVerification].contains(paymentState) ? PaymentState.invoiceApproved : paymentState;
+
   bool get awaitsPayment => !isCancelled && balanceDue > 0;
 
   /// Not yet covered by verified or under-verification payments.

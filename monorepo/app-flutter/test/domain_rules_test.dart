@@ -67,6 +67,73 @@ void main() {
     });
   });
 
+  group('My bookings tabs', () {
+    BookingTab tabOf(String status, String date) => BookingTab.of(
+          BookingSummary(
+            id: 1,
+            number: 'B1',
+            type: 'SERVICE',
+            status: status,
+            paymentStatus: 'UNPAID',
+            scheduledDate: '${date}T00:00:00.000Z',
+            estimatedTotal: 0,
+            title: 'AC',
+          ),
+          '2026-12-01',
+        );
+    test('open visits are split by date', () {
+      expect(tabOf(BookingStatus.assigned, '2026-12-01'), BookingTab.today);
+      expect(tabOf(BookingStatus.onTheWay, '2026-12-03'), BookingTab.upcoming);
+      expect(tabOf(BookingStatus.confirmed, '2026-11-28'), BookingTab.upcoming, reason: 'an unfinished older visit must stay visible');
+    });
+    test('finished visits are completed even when dated today', () {
+      for (final s in BookingStatus.closed) {
+        expect(tabOf(s, '2026-12-01'), BookingTab.completed);
+      }
+    });
+  });
+
+  group('My jobs tabs', () {
+    Job job(int id, String status, String date) => Job(
+          id: id,
+          number: 'LAS$id',
+          type: 'SERVICE',
+          status: status,
+          assignmentStatus: 'ACCEPTED',
+          scheduledDate: '${date}T00:00:00.000Z',
+          customerName: 'A',
+          customerPhone: '+91',
+          address: 'X',
+          items: const [],
+        );
+    List<int> ids(JobTab tab, List<Job> jobs) => tab.select(jobs, '2026-12-01').map((j) => j.id).toList();
+
+    test('open jobs are in today or upcoming, never both and never lost', () {
+      final open = [job(1, BookingStatus.accepted, '2026-11-28'), job(2, BookingStatus.assigned, '2026-12-01'), job(3, BookingStatus.onTheWay, '2026-12-03')];
+      expect(ids(JobTab.today, open), [2]);
+      expect(ids(JobTab.upcoming, open), [1, 3]);
+    });
+    test('completed leaves out cancelled jobs and shows the newest first', () {
+      final closed = [job(1, BookingStatus.completed, '2026-11-20'), job(2, BookingStatus.cancelled, '2026-11-25'), job(3, BookingStatus.completed, '2026-12-01')];
+      expect(ids(JobTab.completed, closed), [3, 1]);
+    });
+  });
+
+  group('Dashboard counters', () {
+    Job job(int id, String status) =>
+        Job(id: id, number: 'L', type: 'SERVICE', status: status, assignmentStatus: 'ACCEPTED', scheduledDate: '2026-12-01', customerName: 'A', customerPhone: '+91', address: 'X', items: const []);
+    test('every open status is listed under exactly one counter', () {
+      const open = [BookingStatus.assigned, BookingStatus.accepted, BookingStatus.onTheWay, BookingStatus.arrived, BookingStatus.inProgress];
+      for (final s in open) {
+        final hits = [JobFilter.pending, JobFilter.accepted, JobFilter.working].where((f) => f.select([job(1, s)]).isNotEmpty);
+        expect(hits, hasLength(1), reason: s);
+      }
+    });
+    test('done leaves out cancelled jobs', () {
+      expect(JobFilter.done.select([job(1, BookingStatus.completed), job(2, BookingStatus.cancelled), job(3, BookingStatus.completed)]).map((j) => j.id), [3, 1]);
+    });
+  });
+
   group('Job workflow', () {
     Job job(String status) => Job(id: 1, number: 'LAS', type: 'SERVICE', status: status, assignmentStatus: 'ASSIGNED', scheduledDate: '2026-01-01', customerName: 'A', customerPhone: '+91', address: 'X', items: const []);
 
@@ -131,6 +198,15 @@ void main() {
     expect(Fmt.money(0), '₹0');
     expect(Fmt.moneyExact(134.64), '₹134.64');
     expect(Fmt.moneyExact(748), '₹748');
+  });
+
+  test('email follows the server rule', () {
+    for (final ok in ['a@b.in', 'first.last+x@mail.example.com']) {
+      expect(Validators.optionalEmail(ok), isNull, reason: ok);
+    }
+    for (final bad in ['a@b', 'a@b.c', 'a..b@c.com', '.a@c.com', 'a@c_d.com', 'a b@c.com']) {
+      expect(Validators.optionalEmail(bad), isNotNull, reason: bad);
+    }
   });
 
   group('form validators', () {

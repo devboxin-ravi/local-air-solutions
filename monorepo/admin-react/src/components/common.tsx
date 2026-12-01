@@ -7,7 +7,7 @@ import * as React from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, AlertTriangle, ArrowLeft, ArrowUpRight, ChevronRight, Inbox, RefreshCw, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react';
 import { cn, humanize } from '@/lib/utils';
-import { BACK_LABEL, GENERIC_STATUS_TONE, PLACEHOLDERS, type Tone } from '@/constants/ui';
+import { BACK_LABEL, GENERIC_STATUS_TONE, PLACEHOLDERS, STATUS_LABELS, type Tone } from '@/constants/ui';
 import { Button, Card, Label, Textarea } from './ui/primitives';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from './ui/overlays';
 import logoUrl from '@/assets/logo.png';
@@ -97,7 +97,7 @@ export const Badge = ({ tone = 'neutral', children, className, dot }: { tone?: T
 export const StatusBadge = ({ status, className }: { status?: string | null; className?: string }) =>
   status ? (
     <Badge tone={GENERIC_STATUS_TONE[status] ?? 'neutral'} dot className={className}>
-      {humanize(status)}
+      {STATUS_LABELS[status] ?? humanize(status)}
     </Badge>
   ) : null;
 

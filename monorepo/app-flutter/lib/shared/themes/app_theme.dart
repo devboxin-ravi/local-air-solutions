@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 abstract class AppColors {
   static const Color blue = Color(0xFF0048A8); // logo wordmark
@@ -49,6 +50,15 @@ abstract class AppColors {
   static (Color, Color) tintAt(int index) => tints[index % tints.length];
 }
 
+/// Status bar (time, battery, signal) icon colours, chosen by what is behind them.
+abstract class StatusBarStyles {
+  /// White icons, over the blue headers.
+  static const SystemUiOverlayStyle onBrand = SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark);
+
+  /// Dark icons, over the light app background.
+  static const SystemUiOverlayStyle onLight = SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light);
+}
+
 abstract class Space {
   static const double xs = 4;
   static const double sm = 8;
@@ -79,6 +89,8 @@ abstract class Sizes {
 abstract class Motion {
   static const Duration fast = Duration(milliseconds: 160);
   static const Duration medium = Duration(milliseconds: 240);
+  /// One loop of the ambient cool-air animation.
+  static const Duration breeze = Duration(seconds: 7);
   static const Curve curve = Curves.easeOutCubic;
 }
 

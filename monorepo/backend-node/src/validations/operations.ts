@@ -2,6 +2,7 @@
  * Schemas for customers, staff, slots, bookings and assignments.
  */
 
+import { BookingSource, CustomerSource } from '@prisma/client';
 import { z } from 'zod';
 import { ErrorMessages, Limits, ValidationMessages } from '../constants';
 import { addressInput } from './auth';
@@ -42,6 +43,7 @@ export const customerUpdateSchema = customerSchema.omit({ address: true }).parti
 export const customerListQuery = listQuery.extend({
   status: z.enum(['ACTIVE', 'INACTIVE', 'SUSPENDED']).optional(),
   customerType: z.enum(['INDIVIDUAL', 'BUSINESS']).optional(),
+  source: z.nativeEnum(CustomerSource).optional(),
   cityId: z.coerce.number().int().positive().optional(),
 });
 export const addressSchema = addressInput.extend({ isDefault: z.boolean().default(false) });
@@ -141,6 +143,7 @@ export const bookingStatusEnum = z.enum([
 export const bookingListQuery = listQuery.extend({
   status: z.union([bookingStatusEnum, z.string().transform((s) => s.split(','))]).optional(),
   bookingType: z.enum(['SERVICE', 'REPAIR']).optional(),
+  source: z.nativeEnum(BookingSource).optional(),
   customerId: z.coerce.number().int().positive().optional(),
   serviceId: z.coerce.number().int().positive().optional(),
   staffId: z.coerce.number().int().positive().optional(),

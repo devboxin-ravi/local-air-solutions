@@ -40,6 +40,7 @@ export const PLACEHOLDERS = {
   PINCODES: 'e.g. 492001, 492004',
   LATITUDE: 'e.g. 21.2514',
   LONGITUDE: 'e.g. 81.6296',
+  COORDINATES: 'e.g. 21.2514, 81.6296',
   RADIUS_KM: 'e.g. 10',
   STATE_CODE: 'e.g. CG',
   BRANCH_CODE: 'e.g. RPR-01',
@@ -56,6 +57,13 @@ export const PLACEHOLDERS = {
   VISITS: 'e.g. 4',
   SORT_ORDER: '0',
   SAC_CODE: 'e.g. 998719',
+  // Stock
+  STOCK_CODE: 'e.g. CAP-45',
+  STOCK_NAME: 'e.g. Capacitor 45 MFD',
+  SALE_PRICE: 'e.g. 450',
+  OPENING_QUANTITY: 'e.g. 20',
+  LOW_STOCK_LEVEL: 'e.g. 5',
+  HSN_CODE: 'e.g. 8415',
   // Free text
   NAME: 'Enter name',
   NOTE: 'Add a note…',
@@ -264,6 +272,8 @@ export const BACK_LABEL = 'Back';
 /** Row action buttons in list tables. */
 export const ROW_ACTIONS = {
   HEADER: 'Actions',
+  /** Key of the Actions column in every table: kept as narrow as its buttons, heading centred. */
+  COLUMN_KEY: 'actions',
   VIEW: 'View',
   VIEW_TITLE: 'Details',
   DOWNLOAD: 'Download PDF',
@@ -282,6 +292,18 @@ export const COLUMN_RESIZE = {
   /** Pixels moved per arrow-key press on a focused resize handle. */
   KEY_STEP: 16,
   HANDLE_LABEL: 'Resize column (drag, or use arrow keys; double-click to reset)',
+} as const;
+
+/** Technician picker in the assign dialog. */
+export const ASSIGN_TECHNICIAN = {
+  LABEL: 'Technician',
+  PLACEHOLDER: 'Search technician by name, code, mobile or skill…',
+  HINT: 'Best match first: area, skills, availability and workload.',
+  NONE: 'No technicians in this branch. Add them under Master Data → Staff Management.',
+  NO_MATCH: 'No technician matches',
+  UNAVAILABLE: 'Marked unavailable',
+  COVERS_AREA: 'Covers area',
+  JOBS: 'job(s)',
 } as const;
 
 /** Dropdowns with at least this many choices (placeholder excluded) get a type-to-search box. */
@@ -346,13 +368,6 @@ export const ADMIN_TRANSITIONS: Record<string, string[]> = {
 };
 
 export const CANCELLABLE_STATUSES = ['PENDING_PAYMENT', 'PAYMENT_VERIFICATION', 'CONFIRMED', 'ASSIGNED', 'ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'RESCHEDULED'];
-/** Bookings made in the customer app are highlighted in the bookings list. */
-export const APP_BOOKING = {
-  SOURCE: 'CUSTOMER_APP',
-  BADGE: 'App booking',
-  LEGEND: 'Highlighted rows were booked from the customer app.',
-  ROW_CLASS: 'bg-violet-50/70 shadow-[inset_3px_0_0_#7c3aed]',
-} as const;
 
 /** Technician's field steps, in order, as shown on the booking page. */
 export const JOB_STEPS = [
@@ -393,14 +408,47 @@ export const GST_FILTER_OPTIONS = [
 /** Default location for new customers and staff when the user has no branch of their own. */
 export const DEFAULT_LOCATION = { STATE_CODE: 'CG', CITY_NAME: 'Raipur', BRANCH_CODE: 'RPR-01' } as const;
 
+/** Shape and size of the App / Manual / AMC badge beside a customer name. */
+export const SOURCE_BADGE_CLASS = 'shrink-0 rounded px-1 text-[9px] font-semibold leading-[14px]';
+
 /** Customers registered in the app vs entered by staff. */
 export const CUSTOMER_SOURCE: Record<string, { label: string; text: string; badge: string }> = {
   APP: { label: 'App', text: 'text-green-800', badge: 'bg-green-800 text-white' },
   ADMIN: { label: 'Manual', text: 'text-brand-blue', badge: 'bg-brand-blue text-white' },
 };
 
+/** Where a booking came from; same look as the customer list. AMC visits are created by the system. */
+export const BOOKING_SOURCE: Record<string, { label: string; text: string; badge: string }> = {
+  CUSTOMER_APP: CUSTOMER_SOURCE.APP,
+  ADMIN: CUSTOMER_SOURCE.ADMIN,
+  AMC: { label: 'AMC', text: 'text-violet-800', badge: 'bg-violet-800 text-white' },
+};
+
+const sourceOptions = (sources: Record<string, { label: string }>) => Object.entries(sources).map(([value, s]) => ({ value, label: s.label }));
+export const SOURCE_FILTER = {
+  PLACEHOLDER: 'All sources',
+  BOOKING_OPTIONS: sourceOptions(BOOKING_SOURCE),
+  CUSTOMER_OPTIONS: sourceOptions(CUSTOMER_SOURCE),
+};
+
 export const ASSIGNABLE_STATUSES = ['CONFIRMED', 'ASSIGNED', 'ACCEPTED', 'RESCHEDULED'];
 export const RESCHEDULABLE_STATUSES = ['CONFIRMED', 'ASSIGNED', 'ACCEPTED', 'ON_THE_WAY', 'ARRIVED'];
+
+/** "Collected by" column of the payment lists: where the payment was entered. */
+export const PAYMENT_COLLECTION = {
+  HEADER: 'Collected By',
+  SOURCES: {
+    CUSTOMER_APP: { label: 'Customer App', tone: 'blue' },
+    TECHNICIAN_APP: { label: 'Technician App', tone: 'violet' },
+    ADMIN_PANEL: { label: 'Admin Panel', tone: 'neutral' },
+    GATEWAY: { label: 'Online Gateway', tone: 'green' },
+  } satisfies Record<string, { label: string; tone: Tone }>,
+};
+
+/** Wording that differs from the status code itself. */
+export const STATUS_LABELS: Record<string, string> = {
+  ISSUED: 'Approved',
+};
 
 export const GENERIC_STATUS_TONE: Record<string, Tone> = {
   ACTIVE: 'green',
@@ -531,6 +579,20 @@ export const LIMITS = {
   SEARCH_DEBOUNCE_MS: 300,
 } as const;
 
+/** Single "latitude, longitude" field and its map button. */
+export const COORDINATES = {
+  COLUMN: 'Map',
+  LABEL: 'Centre location (latitude, longitude)',
+  OPEN_POINT: 'Open this exact location in Google Maps',
+  FIND_ON_MAP: 'Find the place in Google Maps',
+  MAPS_HOME: 'https://www.google.com/maps',
+  INVALID: 'Correct the latitude, longitude to open the map',
+  MAX_LENGTH: 60,
+  /** Service areas are in India: catches a dropped digit (1.26 for 21.26) or a swapped pair. */
+  LATITUDE: { MIN: 6, MAX: 38 },
+  LONGITUDE: { MIN: 68, MAX: 98 },
+} as const;
+
 export const PATTERNS = {
   MOBILE: /^[6-9]\d{9}$/,
   PINCODE: /^[1-9]\d{5}$/,
@@ -545,6 +607,7 @@ export const PATTERNS = {
   PAYMENT_REFERENCE: /^[A-Za-z0-9][A-Za-z0-9/_-]{5,34}$/,
   HAS_LETTER: /\p{L}/u,
   MASTER_CODE: /^[A-Z0-9-]+$/,
+  COORDINATES: /^\s*([+-]?\d{1,3}(?:\.\d+)?)\s*,\s*([+-]?\d{1,3}(?:\.\d+)?)\s*$/,
   PINCODE_LIST: /^\s*[1-9]\d{5}(\s*,\s*[1-9]\d{5})*\s*$/,
   PASSWORD: /^(?=.*[A-Za-z])(?=.*\d).+$/,
 } as const;
@@ -564,6 +627,8 @@ export const MESSAGES = {
   SAC_CODE: 'SAC code is 4 to 8 digits',
   UPI_ID: 'Enter a valid UPI ID, e.g. name@bank',
   MASTER_CODE: 'Use uppercase letters, numbers and hyphens',
+  COORDINATES: 'Enter latitude, longitude, e.g. 21.2514, 81.6296',
+  COORDINATES_OUTSIDE: 'This point is outside India. Check for a missing digit or swapped numbers, e.g. 21.2514, 81.6296',
   PINCODE_LIST: 'Comma-separated 6-digit PIN codes',
   URL: 'Enter a full URL, e.g. https://example.com',
   END_AFTER_START: 'Must be after the start',

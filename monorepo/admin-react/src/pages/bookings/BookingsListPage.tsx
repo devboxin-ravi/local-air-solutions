@@ -11,8 +11,8 @@ import { AssignDialog } from '@/components/BookingWidgets';
 import { useAuth } from '@/hooks/useAuth';
 import { useServiceLookup } from '@/hooks/useApi';
 import { BOOKING_VIEWS, ROUTES } from '@/constants/routes';
-import { APP_BOOKING, ASSIGNABLE_STATUSES, BOOKING_STATUSES, CANCELLABLE_STATUSES, ROW_ACTIONS } from '@/constants/ui';
-import { formatDate, formatMoney, humanize } from '@/lib/utils';
+import { ASSIGNABLE_STATUSES, BOOKING_SOURCE, BOOKING_STATUSES, CANCELLABLE_STATUSES, ROW_ACTIONS, SOURCE_BADGE_CLASS, SOURCE_FILTER } from '@/constants/ui';
+import { cn, formatDate, formatMoney, humanize } from '@/lib/utils';
 import type { Booking } from '@/types';
 import { Badge, ConfirmDialog, PageHeader, StatusBadge } from '@/components/common';
 import { DataTable, RowActions, type Column } from '@/components/DataTable';
@@ -55,19 +55,24 @@ export default function BookingsListPage({ preset }: { preset?: Preset }) {
         <div>
           <p className="font-semibold text-brand-blue">{b.bookingNumber}</p>
           <p className="text-xs text-muted-foreground">{b.bookingType === 'REPAIR' ? 'Repair' : 'Service'} · {b.branch.name}</p>
-          {b.source === APP_BOOKING.SOURCE && <Badge tone="violet" className="mt-1">{APP_BOOKING.BADGE}</Badge>}
         </div>
       ),
     },
     {
       key: 'customer',
       header: 'Customer',
-      cell: (b) => (
-        <div className="min-w-0">
-          <p className="truncate font-medium text-brand-navy">{b.customer.fullName}</p>
-          <p className="text-xs text-muted-foreground">{b.customer.mobile}</p>
-        </div>
-      ),
+      cell: (b) => {
+        const source = BOOKING_SOURCE[b.source] ?? BOOKING_SOURCE.ADMIN;
+        return (
+          <div className="min-w-0">
+            <p className={cn('flex items-center gap-1.5 font-semibold', source.text)}>
+              <span className="truncate">{b.customer.fullName}</span>
+              <span className={cn(SOURCE_BADGE_CLASS, source.badge)}>{source.label}</span>
+            </p>
+            <p className="text-xs text-muted-foreground">{b.customer.mobile}</p>
+          </div>
+        );
+      },
     },
     {
       key: 'service',
@@ -129,7 +134,7 @@ export default function BookingsListPage({ preset }: { preset?: Preset }) {
     <>
       <PageHeader
         title={title}
-        description={`${description} ${APP_BOOKING.LEGEND}`}
+        description={description}
         breadcrumbs={[{ label: 'Bookings', to: ROUTES.BOOKINGS }, { label: title }]}
         actions={
           can('bookings.create') && (
@@ -143,7 +148,6 @@ export default function BookingsListPage({ preset }: { preset?: Preset }) {
         columns={columns}
         rows={data?.items}
         rowKey={(b) => b.id}
-        rowClassName={(b) => (b.source === APP_BOOKING.SOURCE ? APP_BOOKING.ROW_CLASS : undefined)}
         loading={isLoading}
         error={error ? (error as Error).message : null}
         onRetry={refetch}
@@ -166,6 +170,7 @@ export default function BookingsListPage({ preset }: { preset?: Preset }) {
             {preset !== 'repairs' && (
               <SelectFilter placeholder="All types" value={list.state.filters.bookingType} onChange={(v) => list.setFilter('bookingType', v)} options={[{ value: 'SERVICE', label: 'Service' }, { value: 'REPAIR', label: 'Repair' }]} className="sm:w-36" />
             )}
+            <SelectFilter placeholder={SOURCE_FILTER.PLACEHOLDER} value={list.state.filters.source} onChange={(v) => list.setFilter('source', v)} options={SOURCE_FILTER.BOOKING_OPTIONS} className="sm:w-36" />
             <SelectFilter searchable placeholder="All services" value={list.state.filters.serviceId} onChange={(v) => list.setFilter('serviceId', v)} options={(services ?? []).map((s) => ({ value: s.id, label: s.name }))} />
           </FilterBar>
         }

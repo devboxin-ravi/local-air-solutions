@@ -10,12 +10,14 @@ import { useMasterActions, useMasterList } from '@/hooks/useCatalog';
 import { useBranches, useCities, useStates, fieldErrors } from '@/hooks/useApi';
 import { useFormErrors } from '@/hooks/useFormErrors';
 import { emptyToNull, masterSchemas } from '@/lib/validation';
-import { LIMITS, PLACEHOLDERS, ROW_ACTIONS } from '@/constants/ui';
+import { coordinatesError, formatCoordinates } from '@/lib/utils';
+import { COORDINATES, LIMITS, MESSAGES, PLACEHOLDERS, ROW_ACTIONS } from '@/constants/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useBranchScope } from '@/hooks/useBranchScope';
 import { ROUTES } from '@/constants/routes';
 import type { MasterResource } from '@/services/catalogService';
 import { ActiveBadge, ConfirmDialog, Field, PageHeader } from '@/components/common';
+import { CoordinatesInput, MapIconLink } from '@/components/CoordinatesInput';
 import { DataTable, RowActions, type Column } from '@/components/DataTable';
 import { FilterBar, SearchInput } from '@/components/Filters';
 import { Button, Input, Label, NativeSelect, Switch } from '@/components/ui/primitives';
@@ -25,7 +27,7 @@ type Row = Record<string, unknown> & { id: number; name: string; isActive: boole
 type FieldDef = {
   key: string;
   label: string;
-  type?: 'text' | 'number' | 'select';
+  type?: 'text' | 'number' | 'select' | 'coordinates';
   required?: boolean;
   options?: 'states' | 'cities' | 'branches';
   hint?: string;
@@ -90,9 +92,8 @@ const CONFIG: Record<string, { resource: MasterResource; title: string; singular
       { key: 'branchId', label: 'Branch', type: 'select', options: 'branches', required: true },
       { key: 'name', label: 'Area name', placeholder: PLACEHOLDERS.AREA_NAME, required: true, maxLength: LIMITS.NAME_MAX },
       { key: 'pincodes', label: 'PIN codes', placeholder: PLACEHOLDERS.PINCODES, hint: 'Comma-separated, e.g. 492001,492004', maxLength: 1000 },
-      { key: 'latitude', label: 'Centre latitude', placeholder: PLACEHOLDERS.LATITUDE, type: 'number' },
-      { key: 'longitude', label: 'Centre longitude', placeholder: PLACEHOLDERS.LONGITUDE, type: 'number' },
       { key: 'radiusKm', label: 'Radius (km)', placeholder: PLACEHOLDERS.RADIUS_KM, type: 'number' },
+      { key: 'coordinates', label: COORDINATES.LABEL, type: 'coordinates', wide: true },
     ],
     columns: [{ key: 'branch', header: 'Branch', render: (r) => (r.branch as { name?: string })?.name }, { key: 'pincodes', header: 'PIN codes' }, { key: 'staff', header: 'Technicians', render: (r) => (r._count as { staff?: number })?.staff ?? 0 }],
   },
@@ -134,12 +135,25 @@ export default function MasterDataPage() {
     else if (editing) {
       const f: Record<string, string | boolean> = { isActive: editing.isActive };
       cfg.fields.forEach((d) => (f[d.key] = editing[d.key] === null || editing[d.key] === undefined ? '' : String(editing[d.key])));
+      if (cfg.fields.some((d) => d.type === 'coordinates')) f.coordinates = formatCoordinates(editing.latitude, editing.longitude);
       if (resourceKey === 'branches') f.stateIdUi = String((editing.city as { state?: { id?: number } })?.state?.id ?? '');
       setForm(f);
     }
   }, [editing, cfg.fields, resourceKey, reset, branchFilter]);
 
   const options = useMemo(() => ({ states: states.data ?? [], cities: cities.data ?? [], branches: branches ?? [] }), [states.data, cities.data, branches]);
+
+  /** Place the map button searches for until coordinates are entered. */
+  const placeQuery = (name: unknown, branchId: unknown): string => {
+    const branch = branches?.find((b) => String(b.id) === String(branchId));
+    return [name, branch?.city?.name ?? branch?.name, branch?.city?.state?.name].filter(Boolean).join(', ');
+  };
+
+  /** A complete point in the wrong place is flagged while typing, before the map is opened or saved. */
+  const coordinatesWarning = (value: unknown): string | undefined => {
+    const problem = coordinatesError(String(value ?? ''));
+    return problem === MESSAGES.COORDINATES_OUTSIDE ? problem : undefined;
+  };
 
   const setField = (key: string, value: string | boolean, extra: Record<string, string> = {}) => {
     setForm((f) => ({ ...f, [key]: value, ...extra }));
@@ -170,6 +184,9 @@ export default function MasterDataPage() {
     // Header names the record (State, City, Branch…) instead of a generic "Name".
     { key: 'name', header: cfg.singular.charAt(0).toUpperCase() + cfg.singular.slice(1), cell: (r) => <span className="font-semibold text-brand-navy">{r.name}</span> },
     ...extraColumns.filter((c) => c.key !== 'code'),
+    ...(cfg.fields.some((f) => f.type === 'coordinates')
+      ? [{ key: 'map', header: COORDINATES.COLUMN, align: 'center' as const, cell: (r: Row) => <MapIconLink value={formatCoordinates(r.latitude, r.longitude)} fallbackQuery={placeQuery(r.name, r.branchId)} /> }]
+      : []),
     { key: 'isActive', header: 'Status', cell: (r) => <ActiveBadge active={r.isActive} /> },
     {
       key: 'actions',
@@ -205,12 +222,14 @@ export default function MasterDataPage() {
           <DialogHeader title={`${editing === 'new' ? 'Add' : 'Edit'} ${cfg.singular}`} />
           <DialogBody className="grid gap-4 sm:grid-cols-2">
             {cfg.fields.map((f) => (
-              <Field key={f.key} label={f.label} required={f.required} hint={f.hint} error={errors[f.key]} htmlFor={`master-${f.key}`} className={cfg.fields.length <= 2 || f.wide ? 'sm:col-span-2' : undefined}>
+              <Field key={f.key} label={f.label} required={f.required} hint={f.hint} error={errors[f.key] ?? (f.type === 'coordinates' ? errors.latitude ?? errors.longitude ?? coordinatesWarning(form[f.key]) : undefined)} htmlFor={`master-${f.key}`} className={cfg.fields.length <= 2 || f.wide ? 'sm:col-span-2' : undefined}>
                 {f.type === 'select' ? (
                   <NativeSelect searchable id={`master-${f.key}`} value={String(form[f.key] ?? '')} onChange={(e) => setField(f.key, e.target.value, f.key === 'stateIdUi' ? { cityId: '' } : {})}>
                     <option value="">Select {f.label.toLowerCase()}</option>
                     {options[f.options as 'states' | 'cities' | 'branches'].map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                   </NativeSelect>
+                ) : f.type === 'coordinates' ? (
+                  <CoordinatesInput id={`master-${f.key}`} value={String(form[f.key] ?? '')} onChange={(v) => setField(f.key, v)} fallbackQuery={placeQuery(form.name, form.branchId)} />
                 ) : (
                   <Input
                     id={`master-${f.key}`}

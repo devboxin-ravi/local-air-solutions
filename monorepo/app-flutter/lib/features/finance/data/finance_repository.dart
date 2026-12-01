@@ -72,13 +72,12 @@ class FinanceRepository {
 
   /// Submits a UPI reference (and optional screenshot) for admin verification.
   /// The idempotency key prevents duplicates when the user retries on a flaky network.
-  Future<PaymentRecord> submitUpi({int? bookingId, int? invoiceId, required double amount, required String reference, String? screenshotPath, required String idempotencyKey}) => _api.upload(
+  Future<PaymentRecord> submitUpi({required int bookingId, required double amount, required String reference, String? screenshotPath, required String idempotencyKey}) => _api.upload(
         ApiConstants.meUpiPayment,
         field: 'proof',
         files: screenshotPath == null ? const [] : [screenshotPath],
         fields: {
-          if (bookingId != null) 'bookingId': '$bookingId',
-          if (invoiceId != null) 'invoiceId': '$invoiceId',
+          'bookingId': '$bookingId',
           'amount': amount.toStringAsFixed(2),
           'referenceNumber': reference.trim(),
         },
@@ -87,30 +86,6 @@ class FinanceRepository {
       );
 
   /// Reports cash given for an invoice; it counts once the office verifies it.
-  Future<PaymentRecord> submitCash({
-    required int invoiceId,
-    required double amount,
-    required String paidTo,
-    required DateTime paidOn,
-    String? note,
-    String? photoPath,
-    required String idempotencyKey,
-  }) =>
-      _api.upload(
-        ApiConstants.meCashPayment,
-        field: 'proof',
-        files: photoPath == null ? const [] : [photoPath],
-        fields: {
-          'invoiceId': '$invoiceId',
-          'amount': amount.toStringAsFixed(2),
-          'paidTo': paidTo.trim(),
-          'paidOn': Fmt.ymd(paidOn),
-          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-        },
-        headers: {ApiConstants.idempotencyHeader: idempotencyKey},
-        parse: (d) => paymentFromJson(d as Map<String, dynamic>),
-      );
-
   /// Server creates the order (amount computed there). Pass the invoice when there is one, else the booking.
   Future<RazorpayOrder> createRazorpayOrder({int? bookingId, int? invoiceId}) => _api.post(
         ApiConstants.meRazorpayOrder,
