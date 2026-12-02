@@ -354,6 +354,7 @@ abstract class LoginTexts {
 abstract class Messages {
   static const String networkError = 'Can’t reach the server. Check your internet connection.';
   static const String genericError = 'Something went wrong. Please try again.';
+  static const String appAccountNotSupported = 'This app is for customers and technicians. Please sign in to the admin panel instead.';
   static const String paymentCancelled = 'Payment cancelled — you can try again any time.';
   static const String paymentFailed = 'Payment failed. Please try again.';
   static const String paymentExternalWallet = 'Finish the payment in your wallet app — it will be confirmed automatically.';

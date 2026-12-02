@@ -71,6 +71,13 @@ class ProfileScreen extends ConsumerWidget {
                 }
               },
             ),
+            MenuEntry(
+              icon: Icons.delete_forever_outlined,
+              label: 'Delete account',
+              subtitle: 'Permanently remove your account and personal data',
+              destructive: true,
+              onTap: () => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => const _DeleteAccountSheet()),
+            ),
           ]),
           const SizedBox(height: Space.xl),
           Center(child: Text('${AppConfig.appName} v${AppConfig.appVersion}', style: t.bodySmall)),
@@ -113,6 +120,78 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+/// Explains what deleting the account removes and keeps, and asks for the password to confirm.
+/// On success the auth state turns signed-out and the router leaves the signed-in screens.
+class _DeleteAccountSheet extends ConsumerStatefulWidget {
+  const _DeleteAccountSheet();
+
+  @override
+  ConsumerState<_DeleteAccountSheet> createState() => _DeleteAccountSheetState();
+}
+
+class _DeleteAccountSheetState extends ConsumerState<_DeleteAccountSheet> {
+  final _password = TextEditingController();
+  final _key = GlobalKey<FormState>();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    if (!_key.currentState!.validate()) return;
+    final sure = await confirmDialog(
+      context,
+      title: 'Delete your account?',
+      message: 'This cannot be undone. You will be signed out and will need to register again to book a service.',
+      confirm: 'Delete',
+      destructive: true,
+    );
+    if (!sure || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(authControllerProvider.notifier).deleteAccount(_password.text);
+      if (mounted) Navigator.pop(context);
+    } on ApiException catch (e) {
+      if (mounted) showAppSnack(context, e.message, error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(Space.page, 0, Space.page, MediaQuery.viewInsetsOf(context).bottom + Space.page),
+      child: Form(
+        key: _key,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Delete account', style: t.titleLarge),
+          const SizedBox(height: Space.md),
+          Text('We will delete your name, mobile number, email, password, profile photo and saved addresses.', style: t.bodyMedium),
+          const SizedBox(height: Space.sm),
+          Text('Invoices and payment records are kept as required by tax law, without your contact details. '
+              'Open bookings must be completed or cancelled first.', style: t.bodySmall),
+          const SizedBox(height: Space.lg),
+          TextFormField(
+            controller: _password,
+            obscureText: true,
+            maxLength: Limits.passwordMax,
+            enabled: !_busy,
+            decoration: const InputDecoration(labelText: 'Enter your password to confirm *', counterText: ''),
+            validator: (v) => (v == null || v.isEmpty) ? 'Enter your password' : null,
+          ),
+          const SizedBox(height: Space.lg),
+          PrimaryButton(label: 'Delete my account', icon: Icons.delete_forever_outlined, color: AppColors.red, loading: _busy, onPressed: _busy ? null : _delete),
+        ]),
       ),
     );
   }

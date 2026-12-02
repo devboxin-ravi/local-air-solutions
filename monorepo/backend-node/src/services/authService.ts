@@ -7,7 +7,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { OtpPurpose } from '@prisma/client';
 import { config } from '../config';
-import { ADMIN_SESSION_FAMILY_PREFIX, REFRESH_REUSE_GRACE_MS, AuthClients, COMPANY_WIDE_ROLES, ErrorCodes, ErrorMessages, NumberPrefixes, RoleCodes, AuditActions, type AuthClient } from '../constants';
+import { ADMIN_SESSION_FAMILY_PREFIX, REFRESH_REUSE_GRACE_MS, AuthClients, COMPANY_WIDE_ROLES, DeletedAccount, ErrorCodes, ErrorMessages, NumberPrefixes, OPEN_BOOKING_STATUSES, RoleCodes, AuditActions, type AuthClient } from '../constants';
 import { AuthRepository, UserWithAccess } from '../repositories/authRepository';
 import { UserRepository } from '../repositories/userRepository';
 import { CustomerRepository } from '../repositories/customerRepository';
@@ -17,6 +17,7 @@ import { AppError, ConflictError, ForbiddenError, UnauthorizedError, ValidationE
 import { StatusCodes } from '../constants/api';
 import { formatCode, generateOtp, randomToken, sha256 } from '../utils/helpers';
 import { logger } from '../utils/logger';
+import { removeUploadedFile } from '../utils/uploadedFiles';
 import { EmailProvider } from './deliveryProviders';
 import { SettingsService } from './settingsService';
 import type { RegisterCustomerInput, UpdateMeInput } from '../validations/auth';
@@ -176,6 +177,7 @@ export class AuthService {
     await this.assertCanLogin(u, password);
     const user = u as UserWithAccess;
     if (!audience.includes(user.userType)) throw new UnauthorizedError(ErrorMessages.INVALID_CREDENTIALS, ErrorCodes.INVALID_CREDENTIALS);
+    this.assertAppAccount(user, client);
 
     if (config.security.otpEnabled) {
       await this.sendOtp(user, 'LOGIN');
@@ -184,8 +186,21 @@ export class AuthService {
     return this.completeLogin(user, meta, client);
   }
 
+  /**
+   * The mobile app has only a customer side and a technician side. Any other account (an admin or
+   * office staff without a technician profile) would land on customer screens that all fail, so it
+   * is turned away at sign-in. Same rule as the app's role routing (auth_entity.dart).
+   */
+  private assertAppAccount(u: UserWithAccess, client: AuthClient) {
+    if (client !== AuthClients.APP) return;
+    const isCustomer = u.userType === 'CUSTOMER' && Boolean(u.customer);
+    const isTechnician = Boolean(u.staffProfile) && (u.userType === 'STAFF' || u.roles.some((r) => r.role.code === RoleCodes.TECHNICIAN));
+    if (!isCustomer && !isTechnician) throw new ForbiddenError(ErrorMessages.APP_ACCOUNT_NOT_SUPPORTED);
+  }
+
   private async completeLogin(u: UserWithAccess, meta: RequestMeta, client: AuthClient = AuthClients.APP) {
     this.assertAccessAllowed(u);
+    this.assertAppAccount(u, client);
     await this.authRepo.recordSuccessfulLogin(u.id);
     const tokens = await this.issueTokens(u.id, u.userType, meta, { client });
     await this.settings.audit({ id: u.id } as AuthUser, AuditActions.LOGIN, 'user', u.id, null, null, meta);
@@ -275,8 +290,11 @@ export class AuthService {
 
   /** Sets (or clears, with null) the signed-in user's profile picture. */
   async setAvatar(actor: AuthUser, avatarUrl: string | null): Promise<{ avatarUrl: string | null }> {
+    const previous = (await this.authRepo.findByIdWithAccess(actor.id))?.avatarUrl ?? null;
     const updated = await this.authRepo.updateAvatar(actor.id, avatarUrl);
     this.invalidateCache(actor.id);
+    // The old picture is no longer referenced anywhere, so its file goes too.
+    if (previous && previous !== avatarUrl) await removeUploadedFile(previous);
     return { avatarUrl: updated.avatarUrl };
   }
 
@@ -285,6 +303,63 @@ export class AuthService {
     if (!u?.passwordHash || !(await bcrypt.compare(current, u.passwordHash))) throw new ValidationError(ErrorMessages.PASSWORD_MISMATCH);
     await this.authRepo.updatePasswordHash(actor.id, await this.hashPassword(next));
     await this.authRepo.revokeAllForUser(actor.id);
+  }
+
+  /**
+   * A customer deletes their own account from the app (Google Play account-deletion requirement).
+   * Personal data is overwritten rather than the rows removed, because invoices, payments and past
+   * bookings must stay for tax and accounting law; they keep the customer id but no name or contact.
+   * Staff accounts are closed by the office, not from the app.
+   */
+  async deleteOwnAccount(actor: AuthUser, password: string, meta: RequestMeta): Promise<void> {
+    const u = await this.authRepo.findByIdWithAccess(actor.id);
+    if (!u) throw new UnauthorizedError();
+    if (u.userType !== 'CUSTOMER') throw new ForbiddenError(ErrorMessages.ACCOUNT_DELETE_CUSTOMERS_ONLY);
+    if (!u.passwordHash || !(await bcrypt.compare(password, u.passwordHash))) {
+      throw new ValidationError(ErrorMessages.ACCOUNT_DELETE_PASSWORD_WRONG);
+    }
+    const customerId = u.customer?.id ?? null;
+    if (customerId) {
+      const open = await this.customerRepo.countBookings(customerId, OPEN_BOOKING_STATUSES);
+      if (open > 0) throw new ConflictError(ErrorMessages.ACCOUNT_DELETE_OPEN_BOOKINGS(open));
+    }
+
+    const now = new Date();
+    const placeholderMobile = `${DeletedAccount.MOBILE_PREFIX}${u.id}`;
+    await runInTransaction(async (tx) => {
+      await this.userRepo.update(
+        u.id,
+        {
+          name: DeletedAccount.NAME,
+          email: null,
+          username: null,
+          mobile: placeholderMobile,
+          passwordHash: null,
+          avatarUrl: null,
+          status: 'INACTIVE',
+          statusReason: DeletedAccount.STATUS_REASON,
+          deletedAt: now,
+        },
+        tx,
+      );
+      if (customerId) {
+        await this.customerRepo.update(
+          customerId,
+          { fullName: DeletedAccount.NAME, mobile: placeholderMobile, email: null, alternateMobile: null, notes: null, status: 'INACTIVE', deletedAt: now },
+          tx,
+        );
+        await this.customerRepo.scrubAddresses(
+          customerId,
+          { line1: DeletedAccount.ADDRESS_TEXT, line2: null, landmark: null, pincode: null, latitude: null, longitude: null, isDefault: false, isActive: false },
+          tx,
+        );
+      }
+      await this.authRepo.revokeAllForUser(u.id, tx);
+      await this.authRepo.deleteDevicesAndOtps(u.id, tx);
+      await this.settings.audit(actor, AuditActions.DELETE, 'user', u.id, null, { selfDeleted: true }, meta, tx);
+    });
+    this.invalidateCache(u.id);
+    await removeUploadedFile(u.avatarUrl);
   }
 
   // ─── OTP & password reset ───

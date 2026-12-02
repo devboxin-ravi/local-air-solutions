@@ -37,13 +37,25 @@ class AuthController extends Notifier<AuthState> {
   Future<void> _restore() async {
     try {
       final user = await _repo.restoreSession();
+      if (user != null && !user.canUseApp) {
+        await _repo.logout();
+        state = AuthState.signedOut;
+        return;
+      }
       state = user == null ? AuthState.signedOut : AuthState(status: AuthStatus.authenticated, user: user);
     } catch (_) {
       state = AuthState.signedOut;
     }
   }
 
+  /// Throws [ApiException] (shown on the sign-in screen) for an account the app cannot serve,
+  /// after ending the session the server just opened for it.
   Future<void> _apply(LoginOutcome outcome) async {
+    if (outcome case LoginSucceeded(:final user) when !user.canUseApp) {
+      await _repo.logout();
+      state = AuthState.signedOut;
+      throw ApiException(Messages.appAccountNotSupported, statusCode: 403, code: 'APP_ACCOUNT_NOT_SUPPORTED');
+    }
     state = switch (outcome) {
       LoginSucceeded(:final user) => AuthState(status: AuthStatus.authenticated, user: user),
       LoginNeedsOtp(:final userId) => AuthState(status: AuthStatus.otpRequired, pendingUserId: userId),
@@ -75,6 +87,13 @@ class AuthController extends Notifier<AuthState> {
       // Whatever happened above, the user asked to leave the signed-in screens.
       state = AuthState.signedOut;
     }
+  }
+
+  /// Deletes the account; on success the app returns to the signed-out screens.
+  /// Throws [ApiException] (e.g. wrong password, open bookings) and stays signed in.
+  Future<void> deleteAccount(String password) async {
+    await _repo.deleteAccount(password);
+    state = AuthState.signedOut;
   }
 
   void cancelOtp() => state = AuthState.signedOut;

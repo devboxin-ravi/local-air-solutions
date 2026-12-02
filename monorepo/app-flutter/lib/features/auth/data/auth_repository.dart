@@ -92,6 +92,14 @@ class AuthRepository {
 
   Future<void> changePassword(String current, String next) => _api.post(ApiConstants.changePassword, body: {'currentPassword': current, 'newPassword': next}, parse: (_) {});
 
+  /// Deletes the signed-in customer's account on the server (password confirms it), then clears
+  /// this device's session. Push tokens are removed by the server, so no unregister call is made.
+  Future<void> deleteAccount(String password) async {
+    await _api.delete(ApiConstants.me, body: {'password': password});
+    await _tokens.clear();
+    await _clearUserCache();
+  }
+
   Future<bool> onboardingDone() => _tokens.readFlag('las_onboarding_done');
   Future<void> setOnboardingDone() => _tokens.writeFlag('las_onboarding_done', true);
 

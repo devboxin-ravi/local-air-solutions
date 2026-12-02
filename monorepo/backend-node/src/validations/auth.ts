@@ -39,6 +39,11 @@ export const changePasswordSchema = z.object({
   newPassword: password,
 });
 
+/** The user re-enters their password to confirm deleting their own account. */
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1).max(Limits.PASSWORD_MAX),
+});
+
 export const addressInput = z.object({
   label: trimmed(1, 50).default('Home'),
   line1: trimmed(Limits.ADDRESS_MIN, Limits.ADDRESS_MAX),

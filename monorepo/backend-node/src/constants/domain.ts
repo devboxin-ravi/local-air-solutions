@@ -39,6 +39,17 @@ export const SLOT_HOLDING_STATUSES: BookingStatus[] = [
 export const ACTIVE_JOB_STATUSES: BookingStatus[] = ['ASSIGNED', 'ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'];
 export const PENDING_BOOKING_STATUSES: BookingStatus[] = ['PENDING_PAYMENT', 'PAYMENT_VERIFICATION', 'CONFIRMED', 'RESCHEDULED'];
 export const TERMINAL_BOOKING_STATUSES: BookingStatus[] = ['COMPLETED', 'CANCELLED', 'REJECTED'];
+/** Every status before a booking is finished — the customer still has work or payment pending. */
+export const OPEN_BOOKING_STATUSES: BookingStatus[] = [...PENDING_BOOKING_STATUSES, ...ACTIVE_JOB_STATUSES];
+
+/** Placeholder values written over a customer account the user deleted from the app. */
+export const DeletedAccount = {
+  NAME: 'Deleted user',
+  /** Prefix for the replacement mobile number; users.mobile is unique, so the user id is appended. */
+  MOBILE_PREFIX: 'del',
+  ADDRESS_TEXT: 'Removed',
+  STATUS_REASON: 'Deleted by the user from the app.',
+} as const;
 
 /** Document number prefixes. Final format: PREFIX-YYYY-000001 */
 export const NumberPrefixes = {

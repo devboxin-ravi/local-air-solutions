@@ -2,7 +2,7 @@
  * Customers and customer addresses data access.
  */
 
-import { Prisma } from '@prisma/client';
+import { BookingStatus, Prisma } from '@prisma/client';
 import { Db, prisma } from './db';
 
 export const addressInclude = {
@@ -55,6 +55,16 @@ export class CustomerRepository {
 
   update(id: number, data: Prisma.CustomerUncheckedUpdateInput, db: Db = prisma) {
     return db.customer.update({ where: { id }, data });
+  }
+
+  /** Counts the customer's bookings whose status is in `statuses`. */
+  countBookings(customerId: number, statuses: BookingStatus[], db: Db = prisma) {
+    return db.serviceBooking.count({ where: { customerId, status: { in: statuses } } });
+  }
+
+  /** Overwrites every address of the customer (bookings keep their own address snapshot). */
+  scrubAddresses(customerId: number, data: Prisma.CustomerAddressUncheckedUpdateManyInput, db: Db = prisma) {
+    return db.customerAddress.updateMany({ where: { customerId }, data });
   }
 
   // ─── Addresses ───

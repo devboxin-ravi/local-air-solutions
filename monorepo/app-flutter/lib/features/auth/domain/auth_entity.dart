@@ -25,6 +25,10 @@ class AppUser {
   /// Role-based app experience: technicians get the field app, everyone else the customer app.
   bool get isTechnician => staffId != null && (userType == 'STAFF' || roles.contains('TECHNICIAN'));
   bool get isCustomer => userType == 'CUSTOMER' && customerId != null;
+
+  /// The app has only a customer side and a technician side; other accounts (admins, office staff)
+  /// use the admin panel.
+  bool get canUseApp => isCustomer || isTechnician;
   String get firstName => name.trim().split(RegExp(r'\s+')).first;
 }
 
