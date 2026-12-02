@@ -21,8 +21,13 @@ Future<void> main() async {
   await Hive.openBox<String>(AppConstants.hiveBoxCache);
   await initializeDateFormatting(AppConstants.locale);
   AppConfig.initialize();
-  runApp(const ProviderScope(child: AppRoot()));
+  runApp(const ProviderScope(retry: _noAutomaticRetry, child: AppRoot()));
 }
+
+/// Riverpod 3 retries a failed provider up to 10 times with back-off and keeps it in the
+/// loading state meanwhile, so a dropped connection showed a spinner for minutes. Every
+/// screen already shows the error with a Retry button, so fail at once instead.
+Duration? _noAutomaticRetry(int retryCount, Object error) => null;
 
 class AppRoot extends ConsumerWidget {
   const AppRoot({super.key});

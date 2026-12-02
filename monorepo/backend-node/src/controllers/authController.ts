@@ -66,6 +66,11 @@ export const changePassword = asyncHandler(async (req, res) => {
   sendNoContent(res);
 });
 
+export const deleteAccount = asyncHandler(async (req, res) => {
+  await services().auth.deleteOwnAccount(actorOf(req), req.body.password, metaOf(req));
+  sendNoContent(res);
+});
+
 export const forgotPassword = asyncHandler(async (req, res) => {
   await services().auth.forgotPassword(req.body.identifier);
   // Identical response regardless of account existence.

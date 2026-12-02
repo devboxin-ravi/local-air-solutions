@@ -69,6 +69,12 @@ export class AuthRepository {
     return db.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
   }
 
+  /** Removes every push token and one-time code of the user. */
+  async deleteDevicesAndOtps(userId: number, db: Db = prisma): Promise<void> {
+    await db.deviceToken.deleteMany({ where: { userId } });
+    await db.otpCode.deleteMany({ where: { userId } });
+  }
+
   listActiveSessions(userId: number, db: Db = prisma) {
     return db.refreshToken.findMany({
       where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },

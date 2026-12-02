@@ -11,6 +11,7 @@ import { uploadFiles } from '../../middleware/upload';
 import { UploadRules } from '../../constants';
 import {
   changePasswordSchema,
+  deleteAccountSchema,
   deviceTokenSchema,
   forgotPasswordSchema,
   loginSchema,
@@ -39,6 +40,8 @@ r.get('/me', authenticate, c.me);
 r.patch('/me', authenticate, validate({ body: updateMeSchema }), c.updateMe);
 r.post('/me/avatar', authenticate, uploadFiles(UploadRules.AVATAR_FOLDER, UploadRules.AVATAR_FIELD, UploadRules.IMAGE_MIME_TYPES, 1), c.uploadAvatar);
 r.delete('/me/avatar', authenticate, c.removeAvatar);
+// Customer deletes their own account; every attempt counts towards the auth rate limit.
+r.delete('/me', authLimiter, authenticate, validate({ body: deleteAccountSchema }), c.deleteAccount);
 r.get('/sessions', authenticate, c.sessions);
 r.post('/change-password', authenticate, validate({ body: changePasswordSchema }), c.changePassword);
 r.post('/devices', authenticate, validate({ body: deviceTokenSchema }), c.registerDevice);

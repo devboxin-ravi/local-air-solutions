@@ -12,7 +12,7 @@
 
 | Group | Key endpoints |
 |---|---|
-| Auth | `POST /auth/admin/login` (admins only), `POST /auth/login` (app), `/auth/otp/verify`, `/auth/register`, `/auth/refresh`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password`, `GET /auth/me`, `/auth/change-password`, `/auth/devices` |
+| Auth | `POST /auth/admin/login` (admins only), `POST /auth/login` (app), `/auth/otp/verify`, `/auth/register`, `/auth/refresh`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password`, `GET /auth/me`, `/auth/change-password`, `DELETE /auth/me` (customer deletes own account; body `{ password }`; 409 while a booking is open, 403 for staff), `/auth/devices` |
 | Public | `GET /settings/public`, `/categories`, `/services`, `/services/:id`, `/states`, `/cities`, `/branches`, `/products`, `/slots/available?branchId&date` |
 | Catalogue (admin) | CRUD `/categories`, `/services`, `PUT …/reorder`, `PATCH /services/:id/active`, `GET/POST /services/:id/pricing` |
 | Master data | CRUD `/states`, `/cities`, `/branches`, `/service-areas`, `/skills`, `/products` |

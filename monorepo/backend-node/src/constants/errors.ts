@@ -108,5 +108,9 @@ export const ErrorMessages = {
   ROLE_NAME_TAKEN: 'A role with this name already exists. Choose a different name.',
   ROLE_IN_USE: (count: number) => `${count} user(s) still have this role. Move them to another role first.`,
   NO_CUSTOMER_PROFILE: 'Customer profile not found for this account.',
+  APP_ACCOUNT_NOT_SUPPORTED: 'This app is for customers and technicians. Please sign in to the admin panel instead.',
+  ACCOUNT_DELETE_CUSTOMERS_ONLY: 'Staff accounts are deleted by the office. Please contact your manager.',
+  ACCOUNT_DELETE_OPEN_BOOKINGS: (count: number) => `You have ${count} open booking(s). Cancel them or wait until they are completed, then delete your account.`,
+  ACCOUNT_DELETE_PASSWORD_WRONG: 'Password is incorrect.',
   NO_STAFF_PROFILE: 'Staff profile not found for this account.',
 } as const;

@@ -42,15 +42,7 @@ class PagedResult<T> {
 
 class ApiClient {
   ApiClient._() {
-    _dio = Dio(
-      BaseOptions(
-        baseUrl: AppConfig.apiBaseUrl,
-        connectTimeout: const Duration(milliseconds: ApiConstants.connectTimeout),
-        receiveTimeout: const Duration(milliseconds: ApiConstants.receiveTimeout),
-        sendTimeout: const Duration(milliseconds: ApiConstants.sendTimeout),
-        headers: {'Content-Type': 'application/json'},
-      ),
-    );
+    _dio = Dio(_baseOptions());
     _dio.interceptors.add(_AuthInterceptor(this));
     if (AppConfig.isDebug) _dio.interceptors.add(_LoggingInterceptor());
   }
@@ -63,29 +55,45 @@ class ApiClient {
   /// Emits when the refresh token is no longer valid (user must sign in again).
   Stream<void> get onSessionExpired => _sessionExpired.stream;
 
+  /// Options shared by every Dio this client creates, so no request can wait forever.
+  static BaseOptions _baseOptions() => BaseOptions(
+        baseUrl: AppConfig.apiBaseUrl,
+        connectTimeout: const Duration(milliseconds: ApiConstants.connectTimeout),
+        receiveTimeout: const Duration(milliseconds: ApiConstants.receiveTimeout),
+        sendTimeout: const Duration(milliseconds: ApiConstants.sendTimeout),
+        headers: {'Content-Type': 'application/json'},
+      );
+
   Completer<String?>? _refreshing;
 
   /// Single-flight refresh: concurrent 401s share one refresh call.
-  Future<String?> refreshAccessToken() async {
-    if (_refreshing != null) return _refreshing!.future;
+  /// Returns the new access token, or null when the session is over (tokens cleared).
+  /// Throws a network [ApiException] when the server could not be reached; the tokens are
+  /// kept then, so a dropped connection does not sign the user out.
+  Future<String?> refreshAccessToken() {
+    final pending = _refreshing;
+    if (pending != null) return pending.future;
     final completer = Completer<String?>();
     _refreshing = completer;
-    try {
-      final rt = await TokenStorage.instance.readRefreshToken();
-      if (rt == null) {
-        completer.complete(null);
-      } else {
-        final res = await Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl)).post<Map<String, dynamic>>(ApiConstants.refresh, data: {'refreshToken': rt});
+    () async {
+      try {
+        final rt = await TokenStorage.instance.readRefreshToken();
+        if (rt == null) return completer.complete(null);
+        final res = await Dio(_baseOptions()).post<Map<String, dynamic>>(ApiConstants.refresh, data: {'refreshToken': rt});
         final data = res.data!['data'] as Map<String, dynamic>;
         await TokenStorage.instance.save(accessToken: data['accessToken'] as String, refreshToken: data['refreshToken'] as String);
         completer.complete(data['accessToken'] as String);
+      } on DioException catch (e) {
+        if (e.response == null) return completer.completeError(ApiException(Messages.networkError));
+        await TokenStorage.instance.clear();
+        completer.complete(null);
+      } catch (_) {
+        await TokenStorage.instance.clear();
+        completer.complete(null);
+      } finally {
+        _refreshing = null;
       }
-    } catch (_) {
-      await TokenStorage.instance.clear();
-      completer.complete(null);
-    } finally {
-      _refreshing = null;
-    }
+    }();
     return completer.future;
   }
 
@@ -165,13 +173,19 @@ class _AuthInterceptor extends QueuedInterceptor {
     final isAuthCall = err.requestOptions.path.startsWith('/auth/');
     final retried = err.requestOptions.extra['retried'] == true;
     if (err.response?.statusCode == 401 && !isAuthCall && !retried) {
-      final token = await _client.refreshAccessToken();
+      final String? token;
+      try {
+        token = await _client.refreshAccessToken();
+      } on ApiException {
+        // Server unreachable: report this request's failure, but stay signed in.
+        return handler.next(err);
+      }
       if (token != null) {
         final opts = err.requestOptions
           ..headers['Authorization'] = 'Bearer $token'
           ..extra['retried'] = true;
         try {
-          final res = await Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl)).fetch<dynamic>(opts);
+          final res = await Dio(ApiClient._baseOptions()).fetch<dynamic>(opts);
           return handler.resolve(res);
         } on DioException catch (e) {
           return handler.next(e);
