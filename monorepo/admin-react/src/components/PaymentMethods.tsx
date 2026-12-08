@@ -4,7 +4,7 @@
  */
 
 import * as React from 'react';
-import { Banknote, CheckCircle2, CircleAlert, CreditCard, KeyRound, Loader2, QrCode, ShieldCheck, Trash2 } from 'lucide-react';
+import { Banknote, CheckCircle2, CircleAlert, CreditCard, KeyRound, Loader2, Plus, QrCode, ShieldCheck, Trash2 } from 'lucide-react';
 import { PAYMENT_METHODS_UI, PLACEHOLDERS } from '@/constants/ui';
 import { cn } from '@/lib/utils';
 import type { RazorpayKeyInput, RazorpayKeyStatus } from '@/types';
@@ -93,6 +93,17 @@ export function PaymentMethodsEditor({
 }) {
   const configured = !!razorpay?.configured;
   const noneOn = !value.upiEnabled && !value.razorpayEnabled && !value.cashEnabled;
+  // The second UPI account is shown once it has data or the user asks to add one.
+  const secondSaved = !!(value.upiId2 || value.upiAccountName2 || value.upiPayeeName2);
+  const [showSecond, setShowSecond] = React.useState(secondSaved);
+  React.useEffect(() => {
+    if (secondSaved) setShowSecond(true);
+  }, [secondSaved]);
+  const upiFields = showSecond ? UPI_FIELDS : UPI_FIELDS.slice(0, 1);
+  const removeSecond = () => {
+    onChange({ upiAccountName2: '', upiId2: '', upiPayeeName2: '', defaultUpiAccount: 1 });
+    setShowSecond(false);
+  };
   return (
     <div className="space-y-3">
       {noneOn && (
@@ -104,30 +115,49 @@ export function PaymentMethodsEditor({
       {/* UPI */}
       <MethodCard icon={<QrCode />} title="UPI" description={PAYMENT_METHODS_UI.UPI_DESCRIPTION} enabled={value.upiEnabled} onToggle={(on) => onChange({ upiEnabled: on })} disabled={disabled}>
         <div className="space-y-4">
-          {UPI_FIELDS.map((f) => (
-            <div key={f.account} className="grid gap-4 sm:grid-cols-3">
-              <Field label={`Account ${f.account} name`} error={errors[f.name]} hint="Bank or account, for your records">
-                <Input value={String(value[f.name] ?? '')} disabled={disabled} maxLength={60} placeholder={PAYMENT_METHODS_UI.ACCOUNT_NAME_PLACEHOLDER} onChange={(e) => onChange({ [f.name]: e.target.value })} />
-              </Field>
-              <Field label="UPI ID" required={f.account === 1 && value.upiEnabled} error={errors[f.id]} hint={f.account === 2 ? 'Optional second bank account' : undefined}>
-                <Input value={String(value[f.id] ?? '')} disabled={disabled} maxLength={100} placeholder="name@bank" onChange={(e) => onChange({ [f.id]: e.target.value })} aria-invalid={!!errors[f.id]} />
-              </Field>
-              <Field label="Payee name" error={errors[f.payee]}>
-                <Input value={String(value[f.payee] ?? '')} disabled={disabled} maxLength={100} placeholder={PLACEHOLDERS.UPI_PAYEE} onChange={(e) => onChange({ [f.payee]: e.target.value })} />
-              </Field>
+          {upiFields.map((f) => (
+            <div key={f.account} className={cn(f.account === 2 && 'rounded-lg border border-dashed border-slate-200 p-3')}>
+              {f.account === 2 && (
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <p className="text-[13px] font-semibold text-brand-navy">
+                    Account 2 <span className="font-normal text-muted-foreground">· {PAYMENT_METHODS_UI.SECOND_ACCOUNT_HINT}</span>
+                  </p>
+                  <Button type="button" variant="ghost" size="sm" className="text-destructive hover:bg-red-50" disabled={disabled} onClick={removeSecond}>
+                    <Trash2 /> {PAYMENT_METHODS_UI.REMOVE_UPI_ACCOUNT}
+                  </Button>
+                </div>
+              )}
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label={showSecond ? `Account ${f.account} name` : 'Account name'} error={errors[f.name]} hint="Bank or account, for your records">
+                  <Input value={String(value[f.name] ?? '')} disabled={disabled} maxLength={60} placeholder={PAYMENT_METHODS_UI.ACCOUNT_NAME_PLACEHOLDER} onChange={(e) => onChange({ [f.name]: e.target.value })} />
+                </Field>
+                <Field label="UPI ID" required={value.upiEnabled} error={errors[f.id]}>
+                  <Input value={String(value[f.id] ?? '')} disabled={disabled} maxLength={100} placeholder="name@bank" onChange={(e) => onChange({ [f.id]: e.target.value })} aria-invalid={!!errors[f.id]} />
+                </Field>
+                <Field label="Payee name" error={errors[f.payee]}>
+                  <Input value={String(value[f.payee] ?? '')} disabled={disabled} maxLength={100} placeholder={PLACEHOLDERS.UPI_PAYEE} onChange={(e) => onChange({ [f.payee]: e.target.value })} />
+                </Field>
+              </div>
             </div>
           ))}
-          <div className="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
-            <Field label="Default account" hint="Shown to customers and on the technician's QR first">
-              <NativeSelect value={String(value.defaultUpiAccount ?? 1)} disabled={disabled} onChange={(e) => onChange({ defaultUpiAccount: Number(e.target.value) })}>
-                {UPI_FIELDS.map((f) => (
-                  <option key={f.account} value={f.account}>
-                    {String(value[f.name] || `Account ${f.account}`)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field label={PAYMENT_METHODS_UI.CHARGE_LABEL} error={errors.upiChargePercent} hint={PAYMENT_METHODS_UI.CHARGE_HINT}>
+          {!showSecond && (
+            <Button type="button" variant="soft" size="sm" disabled={disabled} onClick={() => setShowSecond(true)}>
+              <Plus /> {PAYMENT_METHODS_UI.ADD_UPI_ACCOUNT}
+            </Button>
+          )}
+          <div className={cn('grid gap-4 border-t border-slate-100 pt-4', showSecond && 'sm:grid-cols-2')}>
+            {showSecond && (
+              <Field label="Default account" hint="Shown to customers and on the technician's QR first">
+                <NativeSelect value={String(value.defaultUpiAccount ?? 1)} disabled={disabled} onChange={(e) => onChange({ defaultUpiAccount: Number(e.target.value) })}>
+                  {UPI_FIELDS.map((f) => (
+                    <option key={f.account} value={f.account}>
+                      {String(value[f.name] || `Account ${f.account}`)}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+            )}
+            <Field label={PAYMENT_METHODS_UI.CHARGE_LABEL} error={errors.upiChargePercent} hint={PAYMENT_METHODS_UI.CHARGE_HINT} className={cn(!showSecond && 'max-w-xs')}>
               <Input type="number" min={0} max={10} step="0.01" value={String(value.upiChargePercent ?? 0)} disabled={disabled} onChange={(e) => onChange({ upiChargePercent: e.target.value })} />
             </Field>
           </div>

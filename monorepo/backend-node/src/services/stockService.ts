@@ -107,6 +107,29 @@ export class StockService {
     return new Map(items.map((i) => [i.id, i.hsnCode]));
   }
 
+  /**
+   * Adds purchased quantities to the branch's stock inside the purchase transaction.
+   * Lines without a stock item (freight, labour) are skipped.
+   */
+  async receive(tx: Db, branchId: number, lines: Array<StockLine & { rate: number }>) {
+    const rates = new Map<number, number>();
+    for (const l of lines) if (l.stockItemId) rates.set(l.stockItemId, l.rate);
+    for (const [id, quantity] of totals(lines)) {
+      const { count } = await this.repo.receive(id, branchId, quantity, rates.get(id) ?? 0, tx);
+      if (!count) throw new BusinessRuleError(ErrorMessages.STOCK_ITEM_INVALID);
+    }
+  }
+
+  /** Takes a cancelled purchase's quantities back out; fails when part of it was already used. */
+  async returnPurchased(tx: Db, lines: StockLine[]) {
+    for (const [id, quantity] of totals(lines)) {
+      const { count } = await this.repo.adjust(id, -quantity, tx);
+      if (count) continue;
+      const item = await this.repo.find(id, tx);
+      throw new BusinessRuleError(ErrorMessages.STOCK_RETURN_UNAVAILABLE(item?.name ?? `#${id}`, item?.quantity ?? 0));
+    }
+  }
+
   /** Returns billed quantities to stock when an invoice is cancelled. */
   async restore(tx: Db, lines: StockLine[]) {
     for (const [id, quantity] of totals(lines)) await this.repo.adjust(id, quantity, tx);

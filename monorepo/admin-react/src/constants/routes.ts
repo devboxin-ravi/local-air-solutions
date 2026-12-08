@@ -20,6 +20,8 @@ export const ROUTES = {
   SERVICES: '/services',
   SERVICE_NEW: '/services/new',
   SERVICE_EDIT: (id: number | string) => `/services/${id}/edit`,
+  /** The service form, read-only. */
+  SERVICE_VIEW: (id: number | string) => `/services/${id}/view`,
   CATEGORIES: '/services/categories',
   PRICING: '/services/pricing',
   REPAIRS: '/services/repairs',
@@ -60,6 +62,18 @@ export const ROUTES = {
   FINANCE_LEDGER: '/finance/ledger',
   OUTSTANDING: '/finance/outstanding',
   GST_REPORTS: '/finance/gst',
+  SUNDRY: '/finance/sundry',
+  QUOTATIONS: '/finance/quotations',
+  QUOTATION_NEW: '/finance/quotations/new',
+  QUOTATION_DETAIL: (id: number | string) => `/finance/quotations/${id}`,
+  QUOTATION_EDIT: (id: number | string) => `/finance/quotations/${id}/edit`,
+
+  PURCHASES: '/purchases',
+  PURCHASE_NEW: '/purchases/new',
+  PURCHASE_DETAIL: (id: number | string) => `/purchases/${id}`,
+  SUPPLIERS: '/purchases/suppliers',
+  SUPPLIER_DETAIL: (id: number | string) => `/purchases/suppliers/${id}`,
+  SUPPLIER_PAYMENTS: '/purchases/payments',
 
   REPORT: (key: string) => `/reports/${key}`,
 

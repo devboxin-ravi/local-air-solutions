@@ -126,6 +126,47 @@ export const downloadBlob = (blob: Blob, filename: string) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
+/** Prints a PDF from a hidden frame (a "noopener" tab gives no handle to call print() on). */
+export const printPdfBlob = (blob: Blob, cleanupMs: number) => {
+  const url = URL.createObjectURL(blob);
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  frame.onload = () => {
+    frame.contentWindow?.focus();
+    frame.contentWindow?.print();
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+      frame.remove();
+    }, cleanupMs);
+  };
+  frame.src = url;
+  document.body.appendChild(frame);
+};
+
+/**
+ * Sends a PDF with a WhatsApp message:
+ * - browsers that can share files (phones, Chrome/Edge on Windows with WhatsApp installed): the share
+ *   sheet opens with the PDF attached + the message ('shared', or 'cancelled' when the user closes it);
+ * - otherwise: the PDF is downloaded and the chat link opens with the message ('downloaded').
+ */
+export const sharePdfOnWhatsApp = async (blob: Blob, fileName: string, mime: string, link: { url: string; message: string }): Promise<'shared' | 'cancelled' | 'downloaded'> => {
+  const file = new File([blob], fileName, { type: mime });
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (nav.share && nav.canShare?.({ files: [file] })) {
+    try {
+      await nav.share({ files: [file], text: link.message });
+      return 'shared';
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return 'cancelled';
+      // e.g. NotAllowedError — fall through to download + chat.
+    }
+  }
+  downloadBlob(blob, fileName);
+  window.open(link.url, '_blank', 'noopener,noreferrer');
+  return 'downloaded';
+};
+
 /** Password rules shown live on the change-password form (mirror the backend policy). */
 export const passwordChecks = (pw: string) => [
   { label: 'At least 8 characters', ok: pw.length >= 8 },

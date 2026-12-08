@@ -82,6 +82,7 @@ export default function AmcDetailPage() {
               { label: 'Customer', value: <Link className="text-brand-blue hover:underline" to={ROUTES.CUSTOMER_DETAIL(a.customer.id)}>{a.customer.fullName}</Link> },
               { label: 'Mobile', value: a.customer.mobile },
               { label: 'Branch', value: a.branch.name },
+              { label: 'Product details', value: a.productDetails || '—' },
               { label: 'Period', value: `${formatDate(a.startDate)} → ${formatDate(a.endDate)}` },
               { label: 'Visits', value: `${a.totalVisits} · every ${a.visitFrequencyMonths} month(s)` },
               { label: 'Contract value', value: <span className="num">{formatMoney(a.contractAmount)}{a.applyGst ? ' + GST' : ''}</span> },

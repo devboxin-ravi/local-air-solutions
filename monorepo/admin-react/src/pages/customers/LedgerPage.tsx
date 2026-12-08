@@ -21,7 +21,7 @@ import { FilterBar, SearchInput } from '@/components/Filters';
 import { Button, Card, Input, NativeSelect } from '@/components/ui/primitives';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/overlays';
 import { LedgerTab } from './CustomerDetailPage';
-import { PLACEHOLDERS } from '@/constants/ui';
+import { PLACEHOLDERS, ROW_ACTIONS } from '@/constants/ui';
 
 export default function LedgerPage() {
   const { can } = useAuth();
@@ -67,7 +67,7 @@ export default function LedgerPage() {
       cell: (r) => <span className={cn('num font-bold', r.balance > 0 ? 'text-red-600' : r.balance < 0 ? 'text-emerald-600' : 'text-slate-500')}>{formatMoneyExact(r.balance)}</span>,
     },
     { key: 'last', header: 'Last entry', cell: (r) => (r.lastEntry ? formatDate(r.lastEntry) : '—') },
-    { key: 'go', header: '', align: 'right', cell: (r) => <Button size="sm" variant="soft" onClick={(e) => { e.stopPropagation(); openLedger(r); }}><BookOpen /> Ledger</Button> },
+    { key: ROW_ACTIONS.COLUMN_KEY, header: ROW_ACTIONS.HEADER, align: 'right', cell: (r) => <Button size="sm" variant="soft" onClick={(e) => { e.stopPropagation(); openLedger(r); }}><BookOpen /> Ledger</Button> },
   ];
 
   return (

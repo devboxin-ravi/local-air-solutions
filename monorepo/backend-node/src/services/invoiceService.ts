@@ -37,11 +37,15 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 /** Grand totals are rounded up to the next whole rupee, never down. */
 const roundUp = (n: number) => Math.ceil(r2(n) - 1e-9) || 0; // `|| 0` turns -0 (zero bills) into 0
 
+/** Grand totals of supplier bills are rounded to the nearest rupee, as suppliers print them. */
+const roundNearest = (n: number) => Math.round(r2(n)) || 0;
+
 /**
  * Pure GST calculation. Invoice-level discount is allocated proportionally across lines
  * before tax so the GST base is correct. Free service = 100% discount, original value retained.
+ * Used for invoices, quotations (rounded up) and purchases (`rounding: 'NEAREST'`).
  */
-export function calculateInvoice(lines: InvoiceLineInput[], opts: { applyGst: boolean; isInterState: boolean; discount: number; isFreeService: boolean }): InvoiceTotals {
+export function calculateInvoice(lines: InvoiceLineInput[], opts: { applyGst: boolean; isInterState: boolean; discount: number; isFreeService: boolean; rounding?: 'UP' | 'NEAREST' }): InvoiceTotals {
   const base = lines.map((l) => {
     const gross = r2(l.quantity * l.rate);
     const lineDiscount = r2(Math.min(l.discount ?? 0, gross));
@@ -68,7 +72,7 @@ export function calculateInvoice(lines: InvoiceLineInput[], opts: { applyGst: bo
   const sgst = opts.isInterState ? 0 : r2(gstTotal - cgst);
   const igst = opts.isInterState ? gstTotal : 0;
   const exact = r2(taxableAmount + gstTotal);
-  const grandTotal = roundUp(exact);
+  const grandTotal = opts.rounding === 'NEAREST' ? roundNearest(exact) : roundUp(exact);
   return { lines: out, subtotal, discount, taxableAmount, cgst, sgst, igst, gstTotal, roundOff: r2(grandTotal - exact), grandTotal };
 }
 
@@ -134,7 +138,7 @@ export class InvoiceService {
    * Fields that were still blank at issue time (profile completed later) are filled from the current
    * profile; values already on the invoice are kept exactly as issued.
    */
-  private async withCompanyProfile<T extends { snapshot: Prisma.JsonValue }>(inv: T): Promise<T> {
+  async withCompanyProfile<T extends { snapshot: Prisma.JsonValue }>(inv: T): Promise<T> {
     const current = (await this.settings.company()) as unknown as Record<string, unknown>;
     const snap = (inv.snapshot && typeof inv.snapshot === 'object' && !Array.isArray(inv.snapshot) ? inv.snapshot : {}) as Record<string, unknown>;
     const issued = (snap.company && typeof snap.company === 'object' ? snap.company : {}) as Record<string, unknown>;
@@ -170,7 +174,8 @@ export class InvoiceService {
     return calculateInvoice(lines, opts);
   }
 
-  private async buildSnapshot(customerId: number, branchId: number, extra: Record<string, unknown>, db?: Db) {
+  /** Company, branch and customer details copied onto a bill (invoice or quotation). */
+  async buildSnapshot(customerId: number, branchId: number, extra: Record<string, unknown>, db?: Db) {
     const [company, customer, branch] = await Promise.all([this.settings.company(db), this.customers.findById(customerId, db), this.master.findBranch(branchId, db)]);
     const addr = customer?.addresses.find((a) => a.isDefault) ?? customer?.addresses[0];
     return {
@@ -294,7 +299,8 @@ export class InvoiceService {
     return this.repo.findInvoice(invoice.id);
   }
 
-  private async afterIssue(actor: AuthUser, invoiceId: number, meta: RequestMeta, action: string = AuditActions.CREATE) {
+  /** Audit + "invoice generated" notification, after the issuing transaction has committed. */
+  async afterIssue(actor: AuthUser, invoiceId: number, meta: RequestMeta, action: string = AuditActions.CREATE) {
     const inv = await this.repo.findInvoice(invoiceId);
     if (!inv) return;
     await this.settings.audit(actor, action, 'invoice', inv.id, null, { invoiceNumber: inv.invoiceNumber, grandTotal: inv.grandTotal }, meta);

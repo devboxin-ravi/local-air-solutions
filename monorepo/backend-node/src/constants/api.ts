@@ -66,4 +66,7 @@ export const SharedLinks = {
   /** Route (under API_PREFIX) that serves the PDF for a signed token. */
   INVOICE_PDF_ROUTE: '/public/invoices/:token/pdf',
   INVOICE_PDF_PATH: (token: string) => `${API_PREFIX}/public/invoices/${token}/pdf`,
+  QUOTATION_PDF_PURPOSE: 'quotation-pdf',
+  QUOTATION_PDF_ROUTE: '/public/quotations/:token/pdf',
+  QUOTATION_PDF_PATH: (token: string) => `${API_PREFIX}/public/quotations/${token}/pdf`,
 } as const;

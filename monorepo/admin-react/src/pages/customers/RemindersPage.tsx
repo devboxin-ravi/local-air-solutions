@@ -9,6 +9,7 @@ import { useReminderActions, useReminderList, useReminderSummary } from '@/hooks
 import { useBranchScope } from '@/hooks/useBranchScope';
 import { useAuth } from '@/hooks/useAuth';
 import { ROUTES } from '@/constants/routes';
+import { ROW_ACTIONS } from '@/constants/ui';
 import { cn, formatDate, formatRelative } from '@/lib/utils';
 import type { Reminder } from '@/types';
 import { Badge, PageHeader, StatCard, StatusBadge } from '@/components/common';
@@ -42,7 +43,7 @@ export default function RemindersPage() {
     { key: 'status', header: 'Status', cell: (r) => <StatusBadge status={r.status} /> },
     {
       key: 'actions',
-      header: '',
+      header: ROW_ACTIONS.HEADER,
       align: 'right',
       cell: (r) => (
         <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>

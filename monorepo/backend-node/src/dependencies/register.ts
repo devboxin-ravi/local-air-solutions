@@ -16,6 +16,11 @@ import { AmcRepository } from '../repositories/amcRepository';
 import { EngagementRepository } from '../repositories/engagementRepository';
 import { ReportRepository } from '../repositories/reportRepository';
 import { StockRepository } from '../repositories/stockRepository';
+import { PurchaseRepository } from '../repositories/purchaseRepository';
+import { QuotationRepository } from '../repositories/quotationRepository';
+import { SupplierService } from '../services/supplierService';
+import { PurchaseService } from '../services/purchaseService';
+import { QuotationService } from '../services/quotationService';
 import { StockService } from '../services/stockService';
 import { SettingsService } from '../services/settingsService';
 import { EmailProvider, PushProvider, WhatsAppCloudProvider } from '../services/deliveryProviders';
@@ -53,6 +58,8 @@ export function buildContainer() {
     engagement: new EngagementRepository(),
     reports: new ReportRepository(),
     stock: new StockRepository(),
+    purchases: new PurchaseRepository(),
+    quotations: new QuotationRepository(),
   };
 
   // Admin-entered integration credentials (loaded once at startup, refreshed on save).
@@ -80,7 +87,10 @@ export function buildContainer() {
   const payments = new PaymentService(repos.finance, repos.bookings, repos.customers, repos.amc, invoices, ledger, bookings, amc, notifications, settings);
   const reports = new ReportService(repos.reports);
   const documents = new DocumentService();
-  const share = new ShareService(bookings, invoices, documents, email, settings, repos.engagement, repos.users);
+  const suppliers = new SupplierService(repos.purchases, settings);
+  const purchases = new PurchaseService(repos.purchases, suppliers, stock, settings);
+  const quotations = new QuotationService(repos.quotations, invoices, stock, settings);
+  const share = new ShareService(bookings, invoices, documents, email, settings, repos.engagement, repos.users, quotations);
 
   return {
     settings,
@@ -102,6 +112,9 @@ export function buildContainer() {
     documents,
     share,
     stock,
+    suppliers,
+    purchases,
+    quotations,
   };
 }
 

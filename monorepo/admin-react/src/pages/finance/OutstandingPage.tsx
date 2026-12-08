@@ -7,6 +7,7 @@ import { IndianRupee, Landmark, Receipt, Wallet } from 'lucide-react';
 import { useListState } from '@/hooks/useListState';
 import { useFinanceSummary, useOutstanding } from '@/hooks/useFinance';
 import { ROUTES } from '@/constants/routes';
+import { ROW_ACTIONS } from '@/constants/ui';
 import { formatMoney, formatRelative } from '@/lib/utils';
 import { PageHeader, StatCard } from '@/components/common';
 import { DataTable, type Column } from '@/components/DataTable';
@@ -26,7 +27,7 @@ export default function OutstandingPage() {
     { key: 'mobile', header: 'Mobile', cell: (r) => r.mobile },
     { key: 'last', header: 'Last activity', cell: (r) => formatRelative(r.lastEntry) },
     { key: 'balance', header: 'Outstanding', align: 'right', cell: (r) => <span className="num font-bold text-red-600">{formatMoney(r.balance)}</span> },
-    { key: 'go', header: '', align: 'right', cell: (r) => <Button size="sm" variant="soft" onClick={(e) => { e.stopPropagation(); navigate(`${ROUTES.FINANCE_LEDGER}?customerId=${r.customerId}`); }}>Ledger</Button> },
+    { key: ROW_ACTIONS.COLUMN_KEY, header: ROW_ACTIONS.HEADER, align: 'right', cell: (r) => <Button size="sm" variant="soft" onClick={(e) => { e.stopPropagation(); navigate(`${ROUTES.FINANCE_LEDGER}?customerId=${r.customerId}`); }}>Ledger</Button> },
   ];
 
   return (

@@ -107,6 +107,16 @@
     background-size: 18px 18px;
     mask-image: linear-gradient(to left, black 10%, transparent 75%);
   }
+  /* View mode of an edit form (ReadOnlyFields): controls keep their normal look, without empty-field placeholders. */
+  .form-readonly :is(input, textarea, select, button):disabled {
+    @apply cursor-default opacity-100;
+  }
+  .form-readonly :is(input, textarea, select):disabled {
+    @apply bg-white;
+  }
+  .form-readonly :is(input, textarea)::placeholder {
+    color: transparent;
+  }
   .scrollbar-thin::-webkit-scrollbar {
     @apply h-2 w-2;
   }

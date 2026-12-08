@@ -5,7 +5,7 @@
 
 import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
-import { Pagination, NUMBER_PAD_LENGTH, Otp } from '../constants';
+import { IST_OFFSET_MS, Pagination, NUMBER_PAD_LENGTH, Otp } from '../constants';
 
 // ─── Money ───
 export type MoneyInput = Prisma.Decimal | number | string;
@@ -57,6 +57,8 @@ export const addMonths = (d: Date, months: number): Date => {
 };
 
 export const todayDateOnly = (): Date => parseDateOnly(new Date().toISOString().slice(0, 10));
+/** Today's date in India (IST), as a date-only value. */
+export const todayIst = (): Date => parseDateOnly(new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10));
 
 export const timeToMinutes = (hhmm: string): number => {
   const [h, m] = hhmm.split(':').map(Number);

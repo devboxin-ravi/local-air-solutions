@@ -49,6 +49,9 @@ export const PermissionModules = {
   SETTINGS: 'settings',
   AUDIT_LOGS: 'auditLogs',
   NOTIFICATIONS: 'notifications',
+  SUPPLIERS: 'suppliers',
+  PURCHASES: 'purchases',
+  QUOTATIONS: 'quotations',
 } as const;
 export type PermissionModule = (typeof PermissionModules)[keyof typeof PermissionModules];
 
@@ -76,6 +79,10 @@ export const MODULE_ACTIONS: Record<PermissionModule, PermissionAction[]> = {
   settings: ['view', 'manage'],
   auditLogs: ['view'],
   notifications: ['view', 'manage'],
+  suppliers: ['view', 'create', 'edit', 'delete'],
+  /** `manage`: record and cancel payments made to suppliers. */
+  purchases: ['view', 'create', 'delete', 'manage'],
+  quotations: ['view', 'create', 'edit', 'delete'],
 };
 
 export const ALL_PERMISSION_CODES: string[] = Object.entries(MODULE_ACTIONS).flatMap(([m, acts]) =>
@@ -89,6 +96,7 @@ const BRANCH_MANAGER_EXCLUDED = [
   'auditLogs.view',
   'services.delete',
   'services.manage',
+  'suppliers.delete',
 ];
 
 /** Default permissions per seeded role. SUPER_ADMIN bypasses checks entirely. */

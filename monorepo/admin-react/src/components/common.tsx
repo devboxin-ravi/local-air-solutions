@@ -259,6 +259,16 @@ export const FormSection = ({
 );
 
 // ─── Form field wrapper ───
+/**
+ * Wraps the fields of an edit form. With `readOnly` every control inside is disabled, so View
+ * shows exactly the fields Edit shows, but nothing can be changed.
+ */
+export const ReadOnlyFields = ({ readOnly, className, children }: { readOnly?: boolean; className?: string; children: React.ReactNode }) => (
+  <fieldset disabled={readOnly} className={cn('m-0 min-w-0 border-0 p-0', readOnly && 'form-readonly', className)}>
+    {children}
+  </fieldset>
+);
+
 export const Field = ({
   label,
   error,

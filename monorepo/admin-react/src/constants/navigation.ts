@@ -20,6 +20,7 @@ import {
   LayoutDashboard,
   MessagesSquare,
   Percent,
+  ShoppingCart,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -173,12 +174,27 @@ export const NAVIGATION: NavModule[] = [
     icon: FileSpreadsheet,
     basePath: '/finance',
     children: [
+      { label: 'Quotations / Estimates', to: ROUTES.QUOTATIONS, permission: 'quotations.view' },
       { label: 'Invoices', to: ROUTES.INVOICES, permission: 'invoices.view' },
       { label: 'Payment Receipt', to: ROUTES.PAYMENTS, permission: 'payments.view' },
       { label: 'Payment Verification', to: ROUTES.PAYMENT_VERIFICATION, permission: 'payments.approve' },
       { label: 'Customer Ledger', to: ROUTES.FINANCE_LEDGER, permission: 'ledger.view' },
       { label: 'Outstanding Payments', to: ROUTES.OUTSTANDING, permission: 'ledger.view' },
+      { label: 'Sundry Debtors & Creditors', to: ROUTES.SUNDRY, permission: 'ledger.view' },
       { label: 'GST Reports', to: ROUTES.GST_REPORTS, permission: 'reports.view' },
+    ],
+  },
+  {
+    key: 'purchases',
+    label: 'Purchase',
+    icon: ShoppingCart,
+    // Gated per item: someone who only pays suppliers still sees the menu.
+    basePath: '/purchases',
+    children: [
+      { label: 'Purchase Bills', to: ROUTES.PURCHASES, permission: 'purchases.view' },
+      { label: 'New Purchase', to: ROUTES.PURCHASE_NEW, permission: 'purchases.create' },
+      { label: 'Suppliers', to: ROUTES.SUPPLIERS, permission: 'suppliers.view' },
+      { label: 'Supplier Payments', to: ROUTES.SUPPLIER_PAYMENTS, permission: 'purchases.view' },
     ],
   },
   {

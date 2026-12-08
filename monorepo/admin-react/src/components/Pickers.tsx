@@ -209,6 +209,7 @@ export const MultiSelectDropdown = ({
   emptyText = SEARCHABLE_SELECT.EMPTY_TEXT,
   invalid,
   id,
+  disabled,
 }: {
   options: Array<{ id: number; name: string; hint?: string }>;
   value: number[];
@@ -217,6 +218,8 @@ export const MultiSelectDropdown = ({
   emptyText?: string;
   invalid?: boolean;
   id?: string;
+  /** Read-only: shows the chosen items, the menu does not open. */
+  disabled?: boolean;
 }) => {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState('');
@@ -225,17 +228,19 @@ export const MultiSelectDropdown = ({
   const toggle = (oid: number) => onChange(value.includes(oid) ? value.filter((v) => v !== oid) : [...value, oid]);
 
   return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQuery(''); }}>
+    <Popover open={open && !disabled} onOpenChange={(o) => { if (disabled) return; setOpen(o); if (!o) setQuery(''); }}>
       <PopoverTrigger asChild>
         <div
           id={id}
           role="combobox"
-          tabIndex={0}
+          tabIndex={disabled ? -1 : 0}
+          aria-disabled={disabled || undefined}
           aria-expanded={open}
           aria-invalid={invalid}
-          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') && (e.preventDefault(), setOpen(true))}
+          onKeyDown={(e) => !disabled && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') && (e.preventDefault(), setOpen(true))}
           className={cn(
-            'flex min-h-control w-full cursor-pointer items-center gap-2 rounded-lg border border-input bg-white px-2.5 py-1.5 text-sm shadow-sm outline-none transition-colors hover:border-brand-blue-300 focus-visible:border-brand-blue focus-visible:ring-2 focus-visible:ring-brand-blue-100 focus-visible:ring-offset-0',
+            'flex min-h-control w-full items-center gap-2 rounded-lg border border-input bg-white px-2.5 py-1.5 text-sm shadow-sm outline-none transition-colors hover:border-brand-blue-300 focus-visible:border-brand-blue focus-visible:ring-2 focus-visible:ring-brand-blue-100 focus-visible:ring-offset-0',
+            disabled ? 'cursor-default hover:border-input' : 'cursor-pointer',
             open && 'border-brand-blue ring-2 ring-brand-blue-100',
             invalid && 'border-destructive',
           )}
@@ -245,7 +250,7 @@ export const MultiSelectDropdown = ({
             {selected.map((o) => (
               <span key={o.id} className="inline-flex items-center gap-1 rounded-md bg-brand-blue-50 py-0.5 pl-2 pr-1 text-[12.5px] font-semibold text-brand-blue ring-1 ring-brand-blue-100">
                 {o.name}
-                <button
+                {!disabled && <button
                   type="button"
                   aria-label={`Remove ${o.name}`}
                   onPointerDown={(e) => e.stopPropagation()}
@@ -256,11 +261,11 @@ export const MultiSelectDropdown = ({
                   className="rounded p-0.5 text-brand-blue/70 hover:bg-brand-blue-100 hover:text-brand-blue"
                 >
                   <X className="h-3 w-3" />
-                </button>
+                </button>}
               </span>
             ))}
           </div>
-          <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-400 transition-transform', open && 'rotate-180')} />
+          {!disabled && <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-400 transition-transform', open && 'rotate-180')} />}
         </div>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] min-w-[240px] p-1.5">
