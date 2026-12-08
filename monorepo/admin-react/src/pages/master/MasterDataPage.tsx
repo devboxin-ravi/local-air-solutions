@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import { useMasterActions, useMasterList } from '@/hooks/useCatalog';
 import { useBranches, useCities, useStates, fieldErrors } from '@/hooks/useApi';
 import { useFormErrors } from '@/hooks/useFormErrors';
@@ -16,7 +16,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useBranchScope } from '@/hooks/useBranchScope';
 import { ROUTES } from '@/constants/routes';
 import type { MasterResource } from '@/services/catalogService';
-import { ActiveBadge, ConfirmDialog, Field, PageHeader } from '@/components/common';
+import { ActiveBadge, ConfirmDialog, Field, PageHeader, ReadOnlyFields } from '@/components/common';
 import { CoordinatesInput, MapIconLink } from '@/components/CoordinatesInput';
 import { DataTable, RowActions, type Column } from '@/components/DataTable';
 import { FilterBar, SearchInput } from '@/components/Filters';
@@ -120,6 +120,12 @@ export default function MasterDataPage() {
   const { data, isLoading, error, refetch } = useMasterList<Row>(cfg.resource, { search: search || undefined, branchId: branchFilter });
   const actions = useMasterActions(cfg.resource);
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
+  /** View: the same form as Edit, every field read-only. */
+  const [readOnly, setReadOnly] = useState(false);
+  const openForm = (target: Row | 'new', view = false) => {
+    setReadOnly(view);
+    setEditing(target);
+  };
   const [form, setForm] = useState<Record<string, string | boolean>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const { errors, validate, clear, fromServer, reset } = useFormErrors();
@@ -194,7 +200,8 @@ export default function MasterDataPage() {
       align: 'right',
       cell: (r) => (
         <RowActions
-          onEdit={can('masterData.edit') ? () => setEditing(r) : undefined}
+          onView={() => openForm(r, true)}
+          onEdit={can('masterData.edit') ? () => openForm(r) : undefined}
           onDelete={can('masterData.delete') && r.isActive ? () => setToDelete(r) : undefined}
         />
       ),
@@ -208,7 +215,7 @@ export default function MasterDataPage() {
         title={param === 'skills-products' ? 'Staff Skills & Products' : cfg.title}
         description={cfg.description}
         breadcrumbs={[{ label: 'Master Data', to: ROUTES.STATES }, { label: cfg.title }]}
-        actions={can('masterData.create') && <Button onClick={() => setEditing('new')}><Plus /> Add {cfg.singular}</Button>}
+        actions={can('masterData.create') && <Button onClick={() => openForm('new')}><Plus /> Add {cfg.singular}</Button>}
       />
       {param === 'skills-products' && (
         <Tabs value={tab} onValueChange={(v) => setTab(v as 'skills' | 'products')} className="mb-4">
@@ -219,8 +226,9 @@ export default function MasterDataPage() {
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent size={cfg.fields.length > 4 ? 'lg' : 'md'}>
-          <DialogHeader title={`${editing === 'new' ? 'Add' : 'Edit'} ${cfg.singular}`} />
-          <DialogBody className="grid gap-4 sm:grid-cols-2">
+          <DialogHeader title={`${editing === 'new' ? 'Add' : readOnly ? ROW_ACTIONS.VIEW : ROW_ACTIONS.EDIT} ${cfg.singular}`} />
+          <DialogBody>
+            <ReadOnlyFields readOnly={readOnly} className="grid gap-4 sm:grid-cols-2">
             {cfg.fields.map((f) => (
               <Field key={f.key} label={f.label} required={f.required} hint={f.hint} error={errors[f.key] ?? (f.type === 'coordinates' ? errors.latitude ?? errors.longitude ?? coordinatesWarning(form[f.key]) : undefined)} htmlFor={`master-${f.key}`} className={cfg.fields.length <= 2 || f.wide ? 'sm:col-span-2' : undefined}>
                 {f.type === 'select' ? (
@@ -250,10 +258,20 @@ export default function MasterDataPage() {
               <Switch checked={!!form.isActive} onCheckedChange={(v) => setField('isActive', v)} />
             </div>
             {formError && <p className="rounded-lg bg-red-50 p-2.5 text-[13px] text-red-700 sm:col-span-2">{formError}</p>}
+            </ReadOnlyFields>
           </DialogBody>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
-            <Button loading={actions.create.isPending || actions.update.isPending} onClick={save}>Save</Button>
+            {readOnly ? (
+              <>
+                <Button variant="outline" onClick={() => setEditing(null)}>{ROW_ACTIONS.CLOSE}</Button>
+                {can('masterData.edit') && <Button onClick={() => setReadOnly(false)}><Pencil /> {ROW_ACTIONS.EDIT}</Button>}
+              </>
+            ) : (
+              <>
+                <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
+                <Button loading={actions.create.isPending || actions.update.isPending} onClick={save}>Save</Button>
+              </>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

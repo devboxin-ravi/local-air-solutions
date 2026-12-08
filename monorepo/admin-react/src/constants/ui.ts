@@ -195,6 +195,9 @@ export const PAYMENT_METHODS_UI = {
   HIDDEN_IN_APP: 'Hidden',
   UPI_DESCRIPTION: 'Customer pays to your UPI ID and shares the reference; staff verify it.',
   ACCOUNT_NAME_PLACEHOLDER: 'e.g. HDFC Current',
+  ADD_UPI_ACCOUNT: 'Add another account',
+  REMOVE_UPI_ACCOUNT: 'Remove',
+  SECOND_ACCOUNT_HINT: 'Customers and technicians can pick either account.',
   CHARGE_LABEL: 'Charge %',
   CHARGE_HINT: 'Fee the company bears. Recorded for reports; the customer pays the same bill amount.',
   RAZORPAY_DESCRIPTION: 'Customer pays online in the app (cards, UPI, net banking). Confirmed automatically.',
@@ -280,6 +283,8 @@ export const ROW_ACTIONS = {
   EDIT: 'Edit',
   CANCEL: 'Cancel',
   DELETE: 'Delete',
+  /** Closes a record opened read-only with View. */
+  CLOSE: 'Close',
   /** Shown in delete confirmations for records that are deactivated rather than erased. */
   DEACTIVATE_NOTE: 'It is marked Inactive and hidden from customers and new bookings. History is kept, and you can restore it any time with the Active switch.',
   ARCHIVE_NOTE: 'The record is archived (soft delete): it disappears from lists and pickers, but past bookings, invoices and the audit log stay intact.',
@@ -479,6 +484,9 @@ export const GENERIC_STATUS_TONE: Record<string, Tone> = {
   ASSIGNED: 'violet',
   ACCEPTED: 'cyan',
   ...BOOKING_STATUS_TONE,
+  // Quotations
+  SENT: 'blue',
+  CONVERTED: 'green',
 };
 
 export const PRICING_TYPES = [
@@ -667,5 +675,85 @@ export const STOCK = {
   UNITS: ['PCS', 'MTR', 'KG', 'LTR', 'SET', 'BOX'],
   GST_RATES: [0, 5, 12, 18, 28],
   DEFAULT_GST_RATE: 18,
+  EDIT_QUANTITY_HINT: 'Change it with + / − in the list',
   MAX_QUANTITY: 1_000_000,
+} as const;
+
+/** Purchase → Suppliers / Purchase Bills / Supplier Payments (mirrors backend PurchaseRules). */
+export const PURCHASE = {
+  BILL_NUMBER_MAX: 50,
+  MAX_LINES: 100,
+  SUPPLIER_NAME_MAX: 150,
+  STATUSES: ['UNPAID', 'PARTIALLY_PAID', 'PAID', 'CANCELLED'],
+  /** Money paid out to suppliers (no gateway). */
+  PAYMENT_METHODS: [
+    { value: 'CASH', label: 'Cash' },
+    { value: 'UPI_MANUAL', label: 'UPI' },
+    { value: 'BANK_TRANSFER', label: 'Bank transfer / cheque' },
+  ],
+  STOCK_HINT: 'Stock lines add their quantity to the branch stock when the bill is saved. Lines without a stock item (freight, labour) only count in the total.',
+  ROUND_OFF_HINT: 'Total is rounded to the nearest rupee, as on the supplier bill.',
+  CANCEL_NOTE: 'The quantities go back out of stock and the supplier ledger is reversed. Cancel any payments against this bill first.',
+  PAYMENT_CANCEL_NOTE: 'The amount is added back to what you owe the supplier (and to the bill, if it was paid against one).',
+  ON_ACCOUNT: 'On account (no specific bill)',
+  NO_SUPPLIERS: 'Add a supplier first (Purchase → Suppliers).',
+  NO_BILL_PAYMENTS_HINT: 'Use the Pay button above to record a payment to the supplier.',
+} as const;
+
+/** Accounts → Quotations / Estimates (mirrors backend QuotationRules). */
+export const QUOTATION = {
+  TITLE: 'Quotations / Estimates',
+  DEFAULT_VALID_DAYS: 15,
+  SUBJECT_MAX: 200,
+  TERMS_MAX: 2000,
+  NOTES_PLACEHOLDER: 'Printed on the quotation',
+  STATUSES: ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'CONVERTED'],
+  EDITABLE: ['DRAFT', 'SENT'] as string[],
+  CONVERTIBLE: ['DRAFT', 'SENT', 'ACCEPTED'] as string[],
+  /** Status buttons offered on the quotation page, per current status. */
+  NEXT_STATUSES: {
+    DRAFT: ['SENT', 'ACCEPTED', 'REJECTED'],
+    SENT: ['ACCEPTED', 'REJECTED', 'DRAFT'],
+    ACCEPTED: ['SENT', 'REJECTED'],
+    REJECTED: ['SENT', 'ACCEPTED'],
+    CONVERTED: [],
+  } as Record<string, string[]>,
+  STATUS_ACTION: { DRAFT: 'Back to draft', SENT: 'Mark as sent', ACCEPTED: 'Mark accepted', REJECTED: 'Mark rejected' } as Record<string, string>,
+  EXPIRED: 'Expired',
+  CONVERT: 'Convert to invoice',
+  CONVERT_TITLE: 'Convert this quotation to an invoice?',
+  CONVERT_NOTE: 'An invoice with the same lines and total is issued to the customer now. Stock items on it are deducted from stock.',
+  DELETE_NOTE: 'The quotation is deleted. Its number is not reused.',
+  EDIT_LOCKED: 'Only draft or sent quotations can be edited.',
+  TERMS_PLACEHOLDER: 'e.g. 50% advance, balance on completion. Prices valid for 15 days.',
+  SUBJECT_PLACEHOLDER: 'e.g. Split AC installation – 2 units',
+} as const;
+
+/** Accounts → Sundry Debtors & Creditors. */
+export const SUNDRY = {
+  TITLE: 'Sundry Debtors & Creditors',
+  DESCRIPTION: 'Who owes the company money (debtors: customers) and whom the company owes (creditors: suppliers).',
+  DEBTORS: 'Sundry Debtors',
+  DEBTORS_HINT: 'Customers with an unpaid balance',
+  CREDITORS: 'Sundry Creditors',
+  CREDITORS_HINT: 'Suppliers the company still has to pay',
+  NET: 'Net position',
+  NET_HINT: 'Receivable minus payable',
+} as const;
+
+/** Settings → Notification Templates. */
+export const TEMPLATES_UI = {
+  CHANNELS: [
+    { value: 'IN_APP', label: 'In App', hint: 'Shown in the bell / notifications list inside the customer and technician apps.' },
+    { value: 'PUSH', label: 'Push', hint: 'Phone notification (lock screen). Keep it short — about one line.' },
+    { value: 'EMAIL', label: 'Email', hint: 'Sent by email; the title is used as the email subject.' },
+    { value: 'WHATSAPP', label: 'WhatsApp', hint: 'Sent on WhatsApp once WhatsApp is connected.' },
+  ],
+  STATUS_OPTIONS: [
+    { value: 'active', label: 'Active only' },
+    { value: 'inactive', label: 'Inactive only' },
+  ],
+  SEARCH_PLACEHOLDER: 'Search event, title or message…',
+  EMPTY_TITLE: 'No templates match',
+  EMPTY_DESCRIPTION: 'Clear the search or status filter to see all templates of this channel.',
 } as const;

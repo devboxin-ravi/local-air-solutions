@@ -6,7 +6,7 @@ import { useEffect, useState, useMemo } from 'react';
 import type * as React from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, ArrowRight, Building2, HardHat, KeyRound, UserPlus, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, HardHat, KeyRound, Pencil, UserPlus, UserRound } from 'lucide-react';
 import { useListState } from '@/hooks/useListState';
 import { useStaffActions, useStaffHistory, useStaffList } from '@/hooks/usePeople';
 import { errorMessage, fieldErrors, useBranches, useRoles, useServiceAreas, useSkills } from '@/hooks/useApi';
@@ -17,7 +17,7 @@ import { DEFAULT_LOCATION, LIMITS, PLACEHOLDERS, ROW_ACTIONS } from '@/constants
 import { formatDate, humanize, initials } from '@/lib/utils';
 import { emptyToNull, staffSchema, type StaffForm } from '@/lib/validation';
 import type { Staff } from '@/types';
-import { Badge, Field, PageHeader, StatusBadge } from '@/components/common';
+import { Badge, Field, PageHeader, ReadOnlyFields, StatusBadge } from '@/components/common';
 import { DataTable, RowActions, type Column } from '@/components/DataTable';
 import { FilterBar, SearchInput, SelectFilter } from '@/components/Filters';
 import { ChipMultiSelect, MultiSelectDropdown } from '@/components/Pickers';
@@ -43,9 +43,12 @@ export default function StaffPage() {
   const [editing, setEditing] = useState<Staff | 'new' | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [tab, setTab] = useState<StaffTab>('profile');
-  /** Opens the editor on its first step. */
-  const openEditor = (target: Staff | 'new') => {
+  /** View: the same form as Edit, every field read-only. */
+  const [readOnly, setReadOnly] = useState(false);
+  /** Opens the editor (or, with `view`, the read-only form) on its first step. */
+  const openEditor = (target: Staff | 'new', view = false) => {
     setTab('profile');
+    setReadOnly(view);
     setEditing(target);
   };
   const form = useForm<StaffForm>({ resolver: zodResolver(staffSchema), defaultValues: DEFAULTS });
@@ -102,6 +105,7 @@ export default function StaffPage() {
   }, [editing, branches, branchStates, form]);
 
   const save = form.handleSubmit(async (v) => {
+    if (readOnly) return;
     // "Field technician" is not a separate switch: anyone with the Technician role gets jobs.
     const isTechnician = v.roleCodes.includes(TECHNICIAN_ROLE);
     const body = emptyToNull({ ...v, isTechnician, isAvailable: isTechnician && v.isAvailable, password: v.password || undefined } as Record<string, unknown>);
@@ -135,6 +139,7 @@ export default function StaffPage() {
       align: 'right',
       cell: (s) => (
         <RowActions
+          onView={() => openEditor(s, true)}
           onEdit={can('staff.edit') ? () => openEditor(s) : undefined}
           // Your own login cannot be deleted (the server refuses it too).
         />
@@ -155,7 +160,7 @@ export default function StaffPage() {
         meta={data?.meta}
         onPageChange={list.setPage}
         onPageSizeChange={list.setPageSize}
-        onRowClick={can('staff.edit') ? (s) => openEditor(s) : undefined}
+        onRowClick={(s) => openEditor(s, !can('staff.edit'))}
         toolbar={
           <FilterBar>
             <SearchInput value={list.state.search} onChange={list.setSearch} placeholder="Name, staff ID, mobile…" />
@@ -168,7 +173,10 @@ export default function StaffPage() {
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent size="xl" onOpenAutoFocus={(ev) => ev.preventDefault()}>
-          <DialogHeader title={editing === 'new' ? 'Add staff member' : `Edit ${editing ? editing.user.name : ''}`} description="A login is created with the mobile/username. Leave password empty to let them use “Forgot password”." />
+          <DialogHeader
+            title={editing === 'new' ? 'Add staff member' : `${readOnly ? ROW_ACTIONS.VIEW : ROW_ACTIONS.EDIT} ${editing ? editing.user.name : ''}`}
+            description={readOnly ? undefined : 'A login is created with the mobile/username. Leave password empty to let them use “Forgot password”.'}
+          />
           <form onSubmit={save} noValidate className="flex min-h-0 flex-1 flex-col">
             <DialogBody>
               <Tabs value={tab} onValueChange={(v) => setTab(v as StaffTab)}>
@@ -177,7 +185,8 @@ export default function StaffPage() {
                   <TabsTrigger value="work" disabled={editing === 'new'}>2. Skills & areas</TabsTrigger>
                   {editing !== 'new' && <TabsTrigger value="history">Work history</TabsTrigger>}
                 </TabsList>
-                <TabsContent value="profile" className="space-y-6">
+                <TabsContent value="profile">
+                <ReadOnlyFields readOnly={readOnly} className="space-y-6">
                   <FormGroup icon={<UserRound />} title="Personal details">
                     <Field label="Full name" required error={e.name?.message}><Input {...form.register('name')} placeholder={PLACEHOLDERS.FULL_NAME} maxLength={100} /></Field>
                     <Field label="Personal number" required error={e.mobile?.message} hint="Used to sign in"><Input {...form.register('mobile')} placeholder={PLACEHOLDERS.MOBILE} inputMode="numeric" maxLength={10} /></Field>
@@ -189,7 +198,7 @@ export default function StaffPage() {
 
                   <FormGroup icon={<KeyRound />} title="Login & access">
                     <Field label="Username" error={e.username?.message} hint="For login, e.g. ravi.k"><Input autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={LIMITS.USERNAME_MAX} {...form.register('username')} placeholder={PLACEHOLDERS.USERNAME} /></Field>
-                    <Field label={editing === 'new' ? 'Password' : 'New password'} error={e.password?.message} hint={editing === 'new' ? 'Min 8 chars, letter + number' : 'Leave empty to keep the current one'}><Input type="password" autoComplete="new-password" {...form.register('password')} placeholder={PLACEHOLDERS.NEW_PASSWORD} /></Field>
+                    {!readOnly && <Field label={editing === 'new' ? 'Password' : 'New password'} error={e.password?.message} hint={editing === 'new' ? 'Min 8 chars, letter + number' : 'Leave empty to keep the current one'}><Input type="password" autoComplete="new-password" {...form.register('password')} placeholder={PLACEHOLDERS.NEW_PASSWORD} /></Field>}
                     <Field label="Account status" hint="Staff are not deleted: make them Inactive, or Suspended with a reason."><NativeSelect {...form.register('status')}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option><option value="SUSPENDED">Suspended</option></NativeSelect></Field>
                     {accountStatus !== 'ACTIVE' && (
                       <Field label={accountStatus === 'SUSPENDED' ? 'Reason for suspension' : 'Reason (optional)'} required={accountStatus === 'SUSPENDED'} error={e.statusReason?.message} className="sm:col-span-3">
@@ -200,6 +209,7 @@ export default function StaffPage() {
                       <Controller control={form.control} name="roleCodes" render={({ field }) => (
                         <MultiSelectDropdown
                           placeholder="Select roles"
+                          disabled={readOnly}
                           invalid={!!e.roleCodes}
                           options={(roles ?? []).filter((r) => r.code !== 'CUSTOMER' && r.code !== 'SUPER_ADMIN').map((r) => ({ id: r.id, name: r.name, hint: r.code }))}
                           value={(roles ?? []).filter((r) => field.value.includes(r.code)).map((r) => r.id)}
@@ -245,10 +255,13 @@ export default function StaffPage() {
                       )} />
                     )}
                   </FormGroup>
+                </ReadOnlyFields>
                 </TabsContent>
-                <TabsContent value="work" className="space-y-5">
+                <TabsContent value="work">
+                <ReadOnlyFields readOnly={readOnly} className="space-y-5">
                   <Field label="Skills"><Controller control={form.control} name="skillIds" render={({ field }) => <ChipMultiSelect options={skills ?? []} value={field.value} onChange={field.onChange} />} /></Field>
                   <Field label="Service areas" hint="Areas of the selected branch this technician covers"><Controller control={form.control} name="serviceAreaIds" render={({ field }) => <ChipMultiSelect options={areas ?? []} value={field.value} onChange={field.onChange} emptyText="No service areas for this branch yet." />} /></Field>
+                </ReadOnlyFields>
                 </TabsContent>
                 {editing !== 'new' && (
                   <TabsContent value="history">
@@ -270,7 +283,13 @@ export default function StaffPage() {
               {formError && <p className="mt-4 rounded-lg bg-red-50 p-2.5 text-[13px] text-red-700">{formError}</p>}
             </DialogBody>
             <DialogFooter>
-              {tab === 'profile' && (
+              {readOnly && (
+                <>
+                  <Button type="button" variant="outline" onClick={() => setEditing(null)}>{ROW_ACTIONS.CLOSE}</Button>
+                  {can('staff.edit') && <Button type="button" onClick={() => setReadOnly(false)}><Pencil /> {ROW_ACTIONS.EDIT}</Button>}
+                </>
+              )}
+              {!readOnly && tab === 'profile' && (
                 <>
                   <Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
                   <Button type="submit" loading={form.formState.isSubmitting}>
@@ -278,7 +297,7 @@ export default function StaffPage() {
                   </Button>
                 </>
               )}
-              {tab === 'work' && (
+              {!readOnly && tab === 'work' && (
                 <>
                   <Button type="button" variant="outline" onClick={() => setTab('profile')}><ArrowLeft /> Back</Button>
                   <Button type="submit" loading={form.formState.isSubmitting}>
@@ -286,7 +305,7 @@ export default function StaffPage() {
                   </Button>
                 </>
               )}
-              {tab === 'history' && <Button type="button" variant="outline" onClick={() => setEditing(null)}>Close</Button>}
+              {!readOnly && tab === 'history' && <Button type="button" variant="outline" onClick={() => setEditing(null)}>Close</Button>}
             </DialogFooter>
           </form>
         </DialogContent>

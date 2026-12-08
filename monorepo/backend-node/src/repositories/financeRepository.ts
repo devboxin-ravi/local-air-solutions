@@ -194,12 +194,12 @@ export class FinanceRepository {
        WHERE l.balance_after > 0 ${branchFilter}
        ORDER BY l.balance_after DESC
        LIMIT ${take} OFFSET ${skip}`;
-    const count = await db.$queryRaw<Array<{ total: bigint }>>`
-      SELECT COUNT(*) AS total
+    const count = await db.$queryRaw<Array<{ total: bigint; amount: Prisma.Decimal | null }>>`
+      SELECT COUNT(*) AS total, SUM(l.balance_after) AS amount
         FROM customers c
         JOIN customer_ledger l ON l.id = (SELECT MAX(id) FROM customer_ledger WHERE customer_id = c.id)
        WHERE l.balance_after > 0 ${branchFilter}`;
-    return { items: rows, total: Number(count[0]?.total ?? 0) };
+    return { items: rows, total: Number(count[0]?.total ?? 0), amount: count[0]?.amount ?? null };
   }
 
   /**

@@ -7,7 +7,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { notificationService, reminderService, reportService, settingsService } from '@/services/engagementService';
 import { downloadBlob, monthKeysBetween } from '@/lib/utils';
-import type { DashboardData, IntegrationName, QueryParams, RazorpayKeyInput } from '@/types';
+import type { DashboardData, IntegrationName, QueryParams, RazorpayKeyInput, Template } from '@/types';
 import { errorMessage, useAction } from './useApi';
 
 export const useDashboard = (params: QueryParams) =>
@@ -94,6 +94,25 @@ export const useSaveSettingsBatch = () =>
   });
 
 export const useTemplates = () => useQuery({ queryKey: ['templates'], queryFn: () => settingsService.templates() });
+/**
+ * Templates of one channel, narrowed by a search over event name, title and message and by status.
+ * Also returns how many templates each channel has (for the tab labels).
+ */
+export function useTemplateFilter(templates: Template[] | undefined, f: { channel: string; search: string; status: string }) {
+  return useMemo(() => {
+    const all = templates ?? [];
+    const counts: Record<string, number> = {};
+    all.forEach((t) => (counts[t.channel] = (counts[t.channel] ?? 0) + 1));
+    const q = f.search.trim().toLowerCase();
+    const rows = all
+      .filter((t) => t.channel === f.channel)
+      .filter((t) => (f.status === 'active' ? t.isActive : f.status === 'inactive' ? !t.isActive : true))
+      .filter((t) => !q || [t.eventType.replace(/_/g, ' '), t.subject ?? '', t.body].some((v) => v.toLowerCase().includes(q)))
+      .sort((a, b) => a.eventType.localeCompare(b.eventType));
+    return { rows, counts };
+  }, [templates, f.channel, f.search, f.status]);
+}
+
 export const useUpdateTemplate = () =>
   useAction((v: { id: number; body: unknown }) => settingsService.updateTemplate(v.id, v.body), { success: 'Template saved', invalidate: [['templates']] });
 

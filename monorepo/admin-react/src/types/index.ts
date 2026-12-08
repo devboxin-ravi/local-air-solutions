@@ -10,6 +10,8 @@ export interface PageMeta {
   total: number;
   totalPages: number;
   unread?: number;
+  /** Sum of balances across every page (debtor / creditor lists). */
+  totalBalance?: number;
 }
 
 export interface Page<T> {
@@ -119,6 +121,8 @@ export interface StockItem {
   gstRate: Money;
   quantity: number;
   lowStockLevel: number;
+  /** Rate of the latest purchase bill. */
+  purchasePrice?: Money;
   isActive: boolean;
   branch: { id: number; name: string };
 }
@@ -675,4 +679,126 @@ export interface LedgerCustomerRow {
   totalDebit: number;
   totalCredit: number;
   lastEntry: string | null;
+}
+
+// ─── Purchases & suppliers ───
+
+/** Totals (and the company's position) shared by bills: invoices, quotations, purchases. */
+export interface BillTotals {
+  subtotal: Money;
+  discount: Money;
+  taxableAmount: Money;
+  applyGst: boolean;
+  isInterState: boolean;
+  cgst: Money;
+  sgst: Money;
+  igst: Money;
+  gstTotal: Money;
+  roundOff: Money;
+  grandTotal: Money;
+}
+
+/** A supplier in a list, with its ledger position (balance > 0: the company owes it). */
+export interface SupplierRow {
+  id: number;
+  supplierCode: string;
+  name: string;
+  mobile: string | null;
+  gstin: string | null;
+  isActive: boolean;
+  balance: number;
+  totalDebit: number;
+  totalCredit: number;
+  lastEntry: string | null;
+}
+
+export interface Supplier {
+  id: number;
+  supplierCode: string;
+  name: string;
+  contactPerson: string | null;
+  mobile: string | null;
+  email: string | null;
+  gstin: string | null;
+  address: string | null;
+  notes: string | null;
+  isActive: boolean;
+  balance: number;
+  createdAt: string;
+}
+
+export interface SupplierStatement {
+  supplier: { id: number; name: string; supplierCode: string; mobile: string | null };
+  summary: { totalDebit: number; totalCredit: number; balance: number };
+  items: LedgerEntry[];
+  meta: PageMeta;
+}
+
+export interface PurchaseItem {
+  id: number;
+  stockItemId: number | null;
+  description: string;
+  hsnCode: string | null;
+  quantity: number;
+  rate: Money;
+  discount: Money;
+  gstRate: Money;
+  amount: Money;
+  stockItem?: { id: number; code: string; unit: string } | null;
+}
+
+export interface SupplierPayment {
+  id: number;
+  paymentNumber: string;
+  supplierId: number;
+  purchaseId: number | null;
+  method: string;
+  amount: Money;
+  referenceNumber: string | null;
+  paidAt: string;
+  notes: string | null;
+  status: 'PAID' | 'CANCELLED';
+  createdAt: string;
+  supplier?: { id: number; supplierCode: string; name: string };
+  purchase?: { id: number; purchaseNumber: string; billNumber: string | null } | null;
+}
+
+export interface Purchase extends BillTotals {
+  id: number;
+  purchaseNumber: string;
+  supplierId: number;
+  branchId: number;
+  billNumber: string | null;
+  billDate: string;
+  amountPaid: Money;
+  balanceDue: Money;
+  status: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
+  notes: string | null;
+  createdAt: string;
+  supplier: { id: number; supplierCode: string; name: string; mobile: string | null; gstin?: string | null };
+  branch: Ref;
+  items?: PurchaseItem[];
+  payments?: SupplierPayment[];
+}
+
+// ─── Quotations ───
+
+export interface Quotation extends BillTotals {
+  id: number;
+  quotationNumber: string;
+  quotationDate: string;
+  validUntil: string;
+  customerId: number;
+  branchId: number;
+  subject: string | null;
+  status: 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'CONVERTED';
+  notes: string | null;
+  terms: string | null;
+  invoiceId: number | null;
+  createdAt: string;
+  customer: { id: number; fullName: string; mobile: string; customerCode: string; email?: string | null };
+  branch: Ref;
+  invoice?: { id: number; invoiceNumber: string; status?: string } | null;
+  items?: InvoiceItem[];
+  snapshot?: unknown;
 }

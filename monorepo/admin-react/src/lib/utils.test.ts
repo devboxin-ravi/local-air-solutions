@@ -79,8 +79,8 @@ describe('form validation', () => {
 });
 
 describe('top navigation', () => {
-  it('has the 8 top-bar modules in order with no sidebar', () => {
-    expect(NAVIGATION.map((m) => m.label)).toEqual(['Dashboard', 'Bookings', 'Assignments', 'Customers', 'AMC', 'Accounts', 'Reports', 'Master Data']);
+  it('has the 9 top-bar modules in order with no sidebar', () => {
+    expect(NAVIGATION.map((m) => m.label)).toEqual(['Dashboard', 'Bookings', 'Assignments', 'Customers', 'AMC', 'Accounts', 'Purchase', 'Reports', 'Master Data']);
   });
   it('keeps Settings out of the top bar, in the profile menu', () => {
     expect(SETTINGS_MENU.permission).toBeTruthy();

@@ -46,6 +46,16 @@ const InvoiceFormPage = lazy(() => import('@/pages/finance/InvoiceFormPage'));
 const PaymentsPage = lazy(() => import('@/pages/finance/PaymentsPage'));
 const OutstandingPage = lazy(() => import('@/pages/finance/OutstandingPage'));
 const GstPage = lazy(() => import('@/pages/finance/GstPage'));
+const SundryPage = lazy(() => import('@/pages/finance/SundryPage'));
+const QuotationsPage = lazy(() => import('@/pages/quotations/QuotationsPage'));
+const QuotationFormPage = lazy(() => import('@/pages/quotations/QuotationFormPage'));
+const QuotationDetailPage = lazy(() => import('@/pages/quotations/QuotationDetailPage'));
+const PurchasesPage = lazy(() => import('@/pages/purchases/PurchasesPage'));
+const PurchaseFormPage = lazy(() => import('@/pages/purchases/PurchaseFormPage'));
+const PurchaseDetailPage = lazy(() => import('@/pages/purchases/PurchaseDetailPage'));
+const SuppliersPage = lazy(() => import('@/pages/purchases/SuppliersPage'));
+const SupplierDetailPage = lazy(() => import('@/pages/purchases/SupplierDetailPage'));
+const SupplierPaymentsPage = lazy(() => import('@/pages/purchases/SupplierPaymentsPage'));
 const ReportPage = lazy(() => import('@/pages/reports/ReportPage'));
 const MasterDataPage = lazy(() => import('@/pages/master/MasterDataPage'));
 const StockPage = lazy(() => import('@/pages/master/StockPage'));
@@ -128,6 +138,7 @@ export const AppRoutes = () => {
             <Route path={ROUTES.PRICING} element={<PricingPage />} />
             <Route path={ROUTES.AVAILABILITY} element={<AvailabilityPage />} />
             <Route path="/services/:id/edit" element={<ServiceFormPage />} />
+            <Route path={ROUTES.SERVICE_VIEW(':id')} element={<ServiceFormPage readOnly />} />
           </>)}
           {P('services.create', <Route path={ROUTES.SERVICE_NEW} element={<ServiceFormPage />} />)}
 
@@ -151,6 +162,7 @@ export const AppRoutes = () => {
             <Route path={ROUTES.CUSTOMER_LEDGER} element={<LedgerPage />} />
             <Route path={ROUTES.FINANCE_LEDGER} element={<LedgerPage />} />
             <Route path={ROUTES.OUTSTANDING} element={<OutstandingPage />} />
+            <Route path={ROUTES.SUNDRY} element={<SundryPage />} />
           </>)}
           {P('reminders.view', <Route path={ROUTES.REMINDERS} element={<RemindersPage />} />)}
 
@@ -177,6 +189,24 @@ export const AppRoutes = () => {
             <Route path={ROUTES.FOR_INVOICE_DETAIL(':id')} element={<InvoiceFormPage />} />
             <Route path={`${ROUTES.FOR_INVOICE_LEGACY}/:id?`} element={<LegacyForInvoice />} />
           </>)}
+          {P('quotations.view', <>
+            <Route path={ROUTES.QUOTATIONS} element={<QuotationsPage />} />
+            <Route path={ROUTES.QUOTATION_DETAIL(':id')} element={<QuotationDetailPage />} />
+          </>)}
+          {P('quotations.create', <Route path={ROUTES.QUOTATION_NEW} element={<QuotationFormPage />} />)}
+          {P('quotations.edit', <Route path={ROUTES.QUOTATION_EDIT(':id')} element={<QuotationFormPage />} />)}
+
+          {P('purchases.view', <>
+            <Route path={ROUTES.PURCHASES} element={<PurchasesPage />} />
+            <Route path={ROUTES.SUPPLIER_PAYMENTS} element={<SupplierPaymentsPage />} />
+            <Route path={ROUTES.PURCHASE_DETAIL(':id')} element={<PurchaseDetailPage />} />
+          </>)}
+          {P('purchases.create', <Route path={ROUTES.PURCHASE_NEW} element={<PurchaseFormPage />} />)}
+          {P('suppliers.view', <>
+            <Route path={ROUTES.SUPPLIERS} element={<SuppliersPage />} />
+            <Route path={ROUTES.SUPPLIER_DETAIL(':id')} element={<SupplierDetailPage />} />
+          </>)}
+
           {P('payments.view', <Route path={ROUTES.PAYMENTS} element={<PaymentsPage />} />)}
           {P('payments.approve', <Route path={ROUTES.PAYMENT_VERIFICATION} element={<PaymentsPage verification />} />)}
 

@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Save, Wand2 } from "lucide-react";
+import { Pencil, Save, Wand2 } from "lucide-react";
 import { useService, useServiceActions } from "@/hooks/useCatalog";
 import {
   fieldErrors,
@@ -17,7 +17,7 @@ import {
   errorMessage,
 } from "@/hooks/useApi";
 import { ROUTES } from "@/constants/routes";
-import { LIMITS, PRICING_TYPES, SERVICE_CODE_MAX } from "@/constants/ui";
+import { LIMITS, PRICING_TYPES, ROW_ACTIONS, SERVICE_CODE_MAX } from "@/constants/ui";
 import { emptyToNull, serviceSchema, type ServiceForm } from "@/lib/validation";
 import { assetUrl, cn, codeFromName } from "@/lib/utils";
 import {
@@ -27,6 +27,7 @@ import {
   FormSection,
   LoadingBlock,
   PageHeader,
+  ReadOnlyFields,
 } from "@/components/common";
 import { ChipMultiSelect } from "@/components/Pickers";
 import { ImageUpload } from "@/components/ImageUpload";
@@ -46,6 +47,7 @@ import {
 import { toast } from "sonner";
 import { PLACEHOLDERS } from "@/constants/ui";
 import { useGoBack } from "@/hooks/useGoBack";
+import { useAuth } from "@/hooks/useAuth";
 
 const GST_RATES = [0, 5, 12, 18, 28];
 
@@ -68,8 +70,10 @@ const DEFAULTS: ServiceForm = {
   branchIds: [],
 };
 
-export default function ServiceFormPage() {
+/** `readOnly`: View — the same form as Edit, every field read-only. */
+export default function ServiceFormPage({ readOnly = false }: { readOnly?: boolean }) {
   const goBack = useGoBack(ROUTES.SERVICES);
+  const { can } = useAuth();
   const params = useParams();
   const id = params.id ? Number(params.id) : undefined;
   const navigate = useNavigate();
@@ -111,6 +115,7 @@ export default function ServiceFormPage() {
   }, [existing.data, form]);
 
   const onSubmit = form.handleSubmit(async (val) => {
+    if (readOnly) return;
     const body = emptyToNull({
       ...val,
       basePrice:
@@ -139,6 +144,18 @@ export default function ServiceFormPage() {
       />
     );
 
+  const viewButtons = (
+    <>
+      <Button type="button" variant="outline" onClick={() => navigate(ROUTES.SERVICES)}>
+        {ROW_ACTIONS.CLOSE}
+      </Button>
+      {id && can("services.edit") && (
+        <Button type="button" onClick={() => navigate(ROUTES.SERVICE_EDIT(id))}>
+          <Pencil /> {ROW_ACTIONS.EDIT}
+        </Button>
+      )}
+    </>
+  );
   const saveButtons = (
     <>
       <Button
@@ -158,17 +175,18 @@ export default function ServiceFormPage() {
     <form onSubmit={onSubmit} noValidate>
       <PageHeader
         onBack={goBack}
-        title={id ? `Edit ${existing.data?.name ?? "service"}` : "Add Service"}
+        title={id ? `${readOnly ? ROW_ACTIONS.VIEW : ROW_ACTIONS.EDIT} ${existing.data?.name ?? "service"}` : "Add Service"}
         description="Services are fetched by the apps from here — no code changes needed."
         breadcrumbs={[
           { label: "Master Data", to: ROUTES.STATES },
           { label: "Services", to: ROUTES.SERVICES_HOME },
-          { label: id ? "Edit" : "Add Service" },
+          { label: id ? (readOnly ? ROW_ACTIONS.VIEW : ROW_ACTIONS.EDIT) : "Add Service" },
         ]}
-        actions={saveButtons}
+        actions={readOnly ? viewButtons : saveButtons}
       />
 
-      <FormCard footer={saveButtons}>
+      <ReadOnlyFields readOnly={readOnly}>
+      <FormCard footer={readOnly ? undefined : saveButtons}>
         <FormSection
           step={1}
           title="Details"
@@ -457,6 +475,7 @@ export default function ServiceFormPage() {
           </div>
         </FormSection>
       </FormCard>
+      </ReadOnlyFields>
     </form>
   );
 }

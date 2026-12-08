@@ -63,6 +63,7 @@ export default function ServicesListPage() {
       align: 'right',
       cell: (s) => (
         <RowActions
+          onView={() => navigate(ROUTES.SERVICE_VIEW(s.id))}
           onEdit={can('services.edit') ? () => navigate(ROUTES.SERVICE_EDIT(s.id)) : undefined}
           onDelete={can('services.delete') && s.isActive ? () => setToDelete(s) : undefined}
         />
@@ -91,7 +92,7 @@ export default function ServicesListPage() {
         sortBy={list.state.sortBy}
         sortOrder={list.state.sortOrder}
         onSort={list.toggleSort}
-        onRowClick={can('services.edit') ? (s) => navigate(ROUTES.SERVICE_EDIT(s.id)) : undefined}
+        onRowClick={(s) => navigate(can('services.edit') ? ROUTES.SERVICE_EDIT(s.id) : ROUTES.SERVICE_VIEW(s.id))}
         toolbar={
           <FilterBar>
             <SearchInput value={list.state.search} onChange={list.setSearch} placeholder="Name, code or description…" />

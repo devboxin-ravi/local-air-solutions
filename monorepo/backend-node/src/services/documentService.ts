@@ -1,13 +1,15 @@
 /**
- * Document generation: branded invoice PDF, tabular PDF/Excel/CSV exports.
+ * Document generation: branded invoice and quotation PDFs, tabular PDF/Excel/CSV exports.
  */
 
 import fs from 'fs';
 import path from 'path';
 import PDFDocument from 'pdfkit';
+import { Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import { config } from '../config';
 import { InvoiceDetail } from '../repositories/financeRepository';
+import { QuotationDetail } from '../repositories/quotationRepository';
 import { formatDisplayDate, formatInr, formatInrExact, moneyNumber } from '../utils/helpers';
 
 /** Invoice item table sizing: rows shrink between these bounds so the invoice stays on one A4 page. */
@@ -19,7 +21,62 @@ const ITEM_TABLE = {
   FONT_STEP: 0.5,
   PAD_MAX: 10,
   PAD_MIN: 4,
+  /** Bills without "amount paid / balance due" rows (quotations) need this much less room. */
+  NO_PAYMENT_SAVING: 36,
 } as const;
+
+/** Company / branch / customer details copied onto a bill when it was made. */
+interface BillSnapshot {
+  company?: { name?: string; legalName?: string; tagline?: string; address?: string; phone?: string; email?: string; gstin?: string; stateCode?: string; website?: string };
+  branch?: { name?: string; address?: string; phone?: string; gstin?: string } | null;
+  customer?: { name?: string; code?: string; mobile?: string; email?: string; address?: string };
+  bookingNumber?: string;
+  amcNumber?: string;
+  quotationNumber?: string;
+  sacCode?: string;
+}
+
+interface AmcUsage {
+  amcNumber: string;
+  startDate: Date;
+  endDate: Date;
+  totalVisits: number;
+  usedVisits: number;
+  remainingVisits: number;
+  visitNumber: number | null;
+  asOn: Date;
+}
+
+type Money = Prisma.Decimal | number;
+
+/** What the shared bill layout prints. */
+interface BillSpec {
+  docTitle: string;
+  heading: string;
+  metaLines: string[];
+  partyLabel: string;
+  snap: BillSnapshot;
+  bill: {
+    items: Array<{ description: string; hsnSac: string | null; quantity: number; rate: Money; discount: Money; gstRate: Money; amount: Money }>;
+    subtotal: Money;
+    discount: Money;
+    taxableAmount: Money;
+    applyGst: boolean;
+    isInterState: boolean;
+    cgst: Money;
+    sgst: Money;
+    igst: Money;
+    roundOff: Money;
+    grandTotal: Money;
+  };
+  discountLabel: string;
+  payment?: { amountPaid: Money; balanceDue: Money };
+  badge?: { label: string; good: boolean };
+  extraSections?: Array<{ title: string; text: string }>;
+  notes?: string | null;
+  terms?: string | null;
+  footerNote: string;
+}
 
 const BRAND = {
   blue: '#0048A8',
@@ -50,15 +107,60 @@ export class DocumentService {
 
   /** Renders a branded A4 invoice PDF from the invoice's stored snapshot. */
   invoicePdf(inv: InvoiceDetail): Promise<Buffer> {
-    const snap = inv.snapshot as {
-      company?: { name?: string; legalName?: string; tagline?: string; address?: string; phone?: string; email?: string; gstin?: string; stateCode?: string; website?: string };
-      branch?: { name?: string; address?: string; phone?: string; gstin?: string } | null;
-      customer?: { name?: string; code?: string; mobile?: string; email?: string; address?: string };
-      bookingNumber?: string;
-      amcNumber?: string;
-      sacCode?: string;
-    };
-    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `Invoice ${inv.invoiceNumber}` } });
+    const snap = (inv.snapshot ?? {}) as BillSnapshot;
+    const status = inv.status === 'DRAFT' ? 'DRAFT' : inv.status === 'PAID' ? 'PAID' : inv.status === 'CANCELLED' ? 'CANCELLED' : moneyNumber(inv.amountPaid) > 0 ? 'PARTIALLY PAID' : 'UNPAID';
+    const amc = (inv as InvoiceDetail & { amcUsage?: AmcUsage | null }).amcUsage;
+    return this.billPdf({
+      docTitle: `Invoice ${inv.invoiceNumber}`,
+      heading: inv.isFreeService ? 'FREE SERVICE INVOICE' : 'INVOICE',
+      metaLines: [
+        `Invoice No: ${inv.invoiceNumber}`,
+        `Date: ${formatDisplayDate(inv.invoiceDate)}`,
+        snap.bookingNumber ? `Booking: ${snap.bookingNumber}` : snap.amcNumber ? `AMC: ${snap.amcNumber}` : snap.quotationNumber ? `Quotation: ${snap.quotationNumber}` : '',
+      ],
+      partyLabel: 'BILL TO',
+      snap,
+      bill: inv,
+      discountLabel: inv.isFreeService ? 'Free service discount' : 'Discount',
+      payment: { amountPaid: inv.amountPaid, balanceDue: inv.balanceDue },
+      badge: { label: status, good: status === 'PAID' },
+      extraSections: amc
+        ? [
+            {
+              title: 'AMC usage',
+              text:
+                `${amc.amcNumber} (${formatDisplayDate(amc.startDate)} to ${formatDisplayDate(amc.endDate)})${amc.visitNumber ? ` - this bill is for visit ${amc.visitNumber}` : ''}\n` +
+                `Visits used: ${amc.usedVisits} of ${amc.totalVisits}, remaining ${amc.remainingVisits} (as on ${formatDisplayDate(amc.asOn)})`,
+            },
+          ]
+        : [],
+      notes: inv.notes,
+      footerNote: 'This is a computer-generated invoice and does not require a signature.',
+    });
+  }
+
+  /** Renders a branded A4 quotation / estimate PDF (no payment details). */
+  quotationPdf(q: QuotationDetail): Promise<Buffer> {
+    const snap = (q.snapshot ?? {}) as BillSnapshot;
+    return this.billPdf({
+      docTitle: `Quotation ${q.quotationNumber}`,
+      heading: 'QUOTATION',
+      metaLines: [`Quotation No: ${q.quotationNumber}`, `Date: ${formatDisplayDate(q.quotationDate)}`, `Valid until: ${formatDisplayDate(q.validUntil)}`],
+      partyLabel: 'QUOTATION FOR',
+      snap,
+      bill: q,
+      discountLabel: 'Discount',
+      extraSections: q.subject ? [{ title: 'Subject', text: q.subject }] : [],
+      notes: q.notes,
+      terms: q.terms,
+      footerNote: 'This is a computer-generated quotation. Prices are valid until the date shown above.',
+    });
+  }
+
+  /** Shared layout of invoices and quotations: header, from / to, item table, totals, notes, footer. */
+  private billPdf(spec: BillSpec): Promise<Buffer> {
+    const { snap, bill } = spec;
+    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: spec.docTitle } });
     const chunks: Buffer[] = [];
     doc.on('data', (c: Buffer) => chunks.push(c));
     const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
@@ -68,11 +170,9 @@ export class DocumentService {
     if (logo) doc.image(logo, 40, 34, { fit: [190, 56] });
     else doc.fillColor(BRAND.blue).font('Times-Bold').fontSize(20).text(snap.company?.name || 'Local Air Solutions', 40, 40);
 
-    doc.fillColor(BRAND.navy).font('Times-Bold').fontSize(22).text(inv.isFreeService ? 'FREE SERVICE INVOICE' : 'INVOICE', 40, 40, { width: W, align: 'right' });
-    doc.font('Times-Roman').fontSize(9).fillColor(BRAND.slate)
-      .text(`Invoice No: ${inv.invoiceNumber}`, 40, 68, { width: W, align: 'right' })
-      .text(`Date: ${formatDisplayDate(inv.invoiceDate)}`, { width: W, align: 'right' })
-      .text(snap.bookingNumber ? `Booking: ${snap.bookingNumber}` : snap.amcNumber ? `AMC: ${snap.amcNumber}` : '', { width: W, align: 'right' });
+    doc.fillColor(BRAND.navy).font('Times-Bold').fontSize(22).text(spec.heading, 40, 40, { width: W, align: 'right' });
+    doc.font('Times-Roman').fontSize(9).fillColor(BRAND.slate).text(spec.metaLines[0] ?? '', 40, 68, { width: W, align: 'right' });
+    for (const line of spec.metaLines.slice(1)) doc.text(line, { width: W, align: 'right' });
 
     doc.moveTo(40, 112).lineTo(40 + W, 112).lineWidth(2).strokeColor(BRAND.green).stroke();
 
@@ -95,7 +195,7 @@ export class DocumentService {
     if (gstin) doc.text(`GSTIN: ${gstin}${stateCode ? ` · State code: ${stateCode}` : ''}`, { width: W / 2 - 10 });
 
     const cx = 40 + W / 2 + 10;
-    doc.fillColor(BRAND.slate).fontSize(8).font('Times-Bold').text('BILL TO', cx, top);
+    doc.fillColor(BRAND.slate).fontSize(8).font('Times-Bold').text(spec.partyLabel, cx, top);
     doc.fillColor(BRAND.navy).fontSize(10).font('Times-Bold').text(snap.customer?.name ?? '', cx, top + 12, { width: W / 2 - 10 });
     doc.font('Times-Roman').fontSize(9).fillColor(BRAND.slate)
       .text(`${snap.customer?.code ?? ''}  ${snap.customer?.mobile ?? ''}`, { width: W / 2 - 10 })
@@ -122,13 +222,14 @@ export class DocumentService {
       x += c.w;
     }
     y += 22;
-    // One-page invoice: shrink the item rows (font, padding, then one-line descriptions) until they fit
-    // above the totals block. A second page is only a last resort for very long invoices.
-    const itemsBottom = doc.page.height - ITEM_TABLE.BOTTOM_RESERVE;
+    // One-page bill: shrink the item rows (font, padding, then one-line descriptions) until they fit
+    // above the totals block. A second page is only a last resort for very long bills.
+    const reserve = ITEM_TABLE.BOTTOM_RESERVE - (spec.payment ? 0 : ITEM_TABLE.NO_PAYMENT_SAVING);
+    const itemsBottom = doc.page.height - reserve;
     const descWidth = cols[1].w - 8;
     const rowHeights = (fs: number, pad: number, oneLine: boolean) => {
       doc.font('Times-Roman').fontSize(fs);
-      return inv.items.map((it) => (oneLine ? fs + pad : Math.max(fs + 11, doc.heightOfString(it.description, { width: descWidth }) + pad)));
+      return bill.items.map((it) => (oneLine ? fs + pad : Math.max(fs + 11, doc.heightOfString(it.description, { width: descWidth }) + pad)));
     };
     const total = (hs: number[]) => hs.reduce((s, h) => s + h, 0);
     let fontSize: number = ITEM_TABLE.FONT_MAX;
@@ -145,7 +246,7 @@ export class DocumentService {
       heights = rowHeights(fontSize, pad, oneLine);
     }
     doc.font('Times-Roman').fontSize(fontSize).fillColor(BRAND.navy);
-    inv.items.forEach((it, i) => {
+    bill.items.forEach((it, i) => {
       const vals = [String(i + 1), it.description, it.hsnSac ?? snap.sacCode ?? '', String(it.quantity), formatInrExact(it.rate), formatInrExact(it.discount), `${moneyNumber(it.gstRate)}`, formatInrExact(it.amount)];
       const h = heights[i];
       if (y + h > itemsBottom) {
@@ -171,56 +272,51 @@ export class DocumentService {
       doc.fillColor(color).text(value, tx + 120, y, { width: 100, align: 'right' });
       y += bold ? 20 : 16;
     };
-    row('Subtotal', `₹ ${formatInrExact(inv.subtotal)}`.replace('₹', 'Rs.'));
-    if (moneyNumber(inv.discount) > 0) row(inv.isFreeService ? 'Free service discount' : 'Discount', `- Rs. ${formatInrExact(inv.discount)}`);
-    row('Taxable amount', `Rs. ${formatInrExact(inv.taxableAmount)}`);
-    if (inv.applyGst) {
-      if (inv.isInterState) row('IGST', `Rs. ${formatInrExact(inv.igst)}`);
+    row('Subtotal', `Rs. ${formatInrExact(bill.subtotal)}`);
+    if (moneyNumber(bill.discount) > 0) row(spec.discountLabel, `- Rs. ${formatInrExact(bill.discount)}`);
+    row('Taxable amount', `Rs. ${formatInrExact(bill.taxableAmount)}`);
+    if (bill.applyGst) {
+      if (bill.isInterState) row('IGST', `Rs. ${formatInrExact(bill.igst)}`);
       else {
-        row('CGST', `Rs. ${formatInrExact(inv.cgst)}`);
-        row('SGST', `Rs. ${formatInrExact(inv.sgst)}`);
+        row('CGST', `Rs. ${formatInrExact(bill.cgst)}`);
+        row('SGST', `Rs. ${formatInrExact(bill.sgst)}`);
       }
     }
     doc.moveTo(tx, y).lineTo(40 + W, y).lineWidth(1).strokeColor(BRAND.green).stroke();
     y += 6;
-    if (moneyNumber(inv.roundOff) > 0) row('Round off', `+ Rs. ${formatInrExact(inv.roundOff)}`);
-    row('Grand Total', `Rs. ${formatInr(inv.grandTotal)}`, true, BRAND.blue);
-    row('Amount paid', `Rs. ${formatInr(inv.amountPaid)}`);
-    row('Balance due', `Rs. ${formatInr(inv.balanceDue)}`, true, moneyNumber(inv.balanceDue) > 0 ? '#C2410C' : BRAND.green);
+    if (moneyNumber(bill.roundOff) > 0) row('Round off', `+ Rs. ${formatInrExact(bill.roundOff)}`);
+    row('Grand Total', `Rs. ${formatInr(bill.grandTotal)}`, true, BRAND.blue);
+    if (spec.payment) {
+      row('Amount paid', `Rs. ${formatInr(spec.payment.amountPaid)}`);
+      row('Balance due', `Rs. ${formatInr(spec.payment.balanceDue)}`, true, moneyNumber(spec.payment.balanceDue) > 0 ? '#C2410C' : BRAND.green);
+    }
 
-    // Status badge
-    const status = inv.status === 'DRAFT' ? 'DRAFT' : inv.status === 'PAID' ? 'PAID' : inv.status === 'CANCELLED' ? 'CANCELLED' : moneyNumber(inv.amountPaid) > 0 ? 'PARTIALLY PAID' : 'UNPAID';
-    doc.roundedRect(40, y - 60, 120, 26, 6).lineWidth(1.2).strokeColor(status === 'PAID' ? BRAND.green : '#C2410C').stroke();
-    doc.font('Times-Bold').fontSize(11).fillColor(status === 'PAID' ? BRAND.green : '#C2410C').text(status, 40, y - 52, { width: 120, align: 'center' });
+    if (spec.badge) {
+      const color = spec.badge.good ? BRAND.green : '#C2410C';
+      doc.roundedRect(40, y - 60, 120, 26, 6).lineWidth(1.2).strokeColor(color).stroke();
+      doc.font('Times-Bold').fontSize(11).fillColor(color).text(spec.badge.label, 40, y - 52, { width: 120, align: 'center' });
+    }
 
-    const amc = (inv as InvoiceDetail & { amcUsage?: { amcNumber: string; startDate: Date; endDate: Date; totalVisits: number; usedVisits: number; remainingVisits: number; visitNumber: number | null; asOn: Date } | null }).amcUsage;
-    if (amc) {
+    const footerTop = doc.page.height - 70;
+    const section = (title: string, text: string) => {
       y += 8;
-      doc.font('Times-Bold').fontSize(9).fillColor(BRAND.slate).text('AMC usage', 40, y);
-      doc.font('Times-Roman').fillColor(BRAND.navy).text(
-        `${amc.amcNumber} (${formatDisplayDate(amc.startDate)} to ${formatDisplayDate(amc.endDate)})${amc.visitNumber ? ` - this bill is for visit ${amc.visitNumber}` : ''}\n` +
-          `Visits used: ${amc.usedVisits} of ${amc.totalVisits}, remaining ${amc.remainingVisits} (as on ${formatDisplayDate(amc.asOn)})`,
-        40, doc.y + 2, { width: W },
-      );
+      doc.font('Times-Bold').fontSize(9).fillColor(BRAND.slate).text(title, 40, y);
+      // Sections never run into the footer (keeps the bill on one page).
+      const textTop = doc.y + 2;
+      const room = footerTop - 8 - textTop;
+      if (room > 10) doc.font('Times-Roman').fillColor(BRAND.navy).text(text, 40, textTop, { width: W, height: room, ellipsis: true });
       y = doc.y;
-    }
-
-    if (inv.notes) {
-      y += 8;
-      doc.font('Times-Bold').fontSize(9).fillColor(BRAND.slate).text('Notes', 40, y);
-      // Notes never run into the footer (keeps the invoice on one page).
-      const notesTop = doc.y + 2;
-      const notesRoom = doc.page.height - 70 - 8 - notesTop;
-      if (notesRoom > 10) doc.font('Times-Roman').fillColor(BRAND.navy).text(inv.notes, 40, notesTop, { width: W, height: notesRoom, ellipsis: true });
-    }
+    };
+    for (const s of spec.extraSections ?? []) section(s.title, s.text);
+    if (spec.notes) section('Notes', spec.notes);
+    if (spec.terms) section('Terms & conditions', spec.terms);
 
     // Footer
-    const fy = doc.page.height - 70;
     // The footer sits inside the bottom margin on purpose; without this PDFKit starts an empty extra page.
     doc.page.margins.bottom = 0;
-    doc.moveTo(40, fy).lineTo(40 + W, fy).lineWidth(0.5).strokeColor(BRAND.line).stroke();
-    doc.font('Helvetica-Oblique').fontSize(9).fillColor(BRAND.green).text(company.tagline || 'Cool Comfort Care', 40, fy + 10, { width: W, align: 'center' });
-    doc.font('Times-Roman').fontSize(8).fillColor(BRAND.slate).text('This is a computer-generated invoice and does not require a signature.', 40, fy + 24, { width: W, align: 'center' });
+    doc.moveTo(40, footerTop).lineTo(40 + W, footerTop).lineWidth(0.5).strokeColor(BRAND.line).stroke();
+    doc.font('Helvetica-Oblique').fontSize(9).fillColor(BRAND.green).text(company.tagline || 'Cool Comfort Care', 40, footerTop + 10, { width: W, align: 'center' });
+    doc.font('Times-Roman').fontSize(8).fillColor(BRAND.slate).text(spec.footerNote, 40, footerTop + 24, { width: W, align: 'center' });
 
     doc.end();
     return done;

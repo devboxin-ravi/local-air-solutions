@@ -14,6 +14,7 @@ import { BookingService } from './bookingService';
 import { EmailProvider } from './deliveryProviders';
 import { DocumentService } from './documentService';
 import { InvoiceService } from './invoiceService';
+import { QuotationService } from './quotationService';
 import { SettingsService } from './settingsService';
 import { EngagementRepository } from '../repositories/engagementRepository';
 import { UserRepository } from '../repositories/userRepository';
@@ -28,6 +29,7 @@ export class ShareService {
     private readonly settings: SettingsService,
     private readonly engagement: EngagementRepository,
     private readonly users: UserRepository,
+    private readonly quotations: QuotationService,
   ) {}
 
   async whatsapp(actor: AuthUser, type: 'booking' | 'assignment' | 'invoice' | 'paymentReminder' | 'serviceReminder', id: number): Promise<ShareLink> {
@@ -109,6 +111,41 @@ export class ShareService {
     if (!id) throw new NotFoundError('Invoice');
     const inv = await this.invoices.getForShareLink(id);
     return { invoiceNumber: inv.invoiceNumber, pdf: await this.documents.invoicePdf(inv) };
+  }
+
+  /** WhatsApp message with a public PDF link for a quotation; a draft is marked as sent. */
+  async whatsappQuotation(actor: AuthUser, id: number): Promise<ShareLink> {
+    const q = await this.quotations.get(actor, id);
+    const company = await this.settings.company();
+    const pdfUrl = this.signedPdfLink(SharedLinks.QUOTATION_PDF_PURPOSE, q.id, SharedLinks.QUOTATION_PDF_PATH);
+    const message =
+      `Hello ${q.customer.fullName},
+
+Quotation *${q.quotationNumber}* dated ${formatDisplayDate(q.quotationDate)}${q.subject ? `
+For: ${q.subject}` : ''}
+` +
+      `Amount: ₹${formatInr(q.grandTotal)}
+Valid until: ${formatDisplayDate(q.validUntil)}
+
+Quotation PDF: ${pdfUrl}
+
+— ${company.name}${company.phone ? `
+${company.phone}` : ''}`;
+    await this.quotations.markSent(actor, id);
+    return { channel: 'WHATSAPP', message, url: buildWhatsAppLink(q.customer.countryCode, q.customer.mobile, message), pdfUrl };
+  }
+
+  /** Renders the quotation PDF for a signed public link; tampered or expired → not found. */
+  async publicQuotationPdf(token: string): Promise<{ quotationNumber: string; pdf: Buffer }> {
+    const id = verifySignedToken(SharedLinks.QUOTATION_PDF_PURPOSE, token, config.jwt.accessSecret);
+    if (!id) throw new NotFoundError('Quotation');
+    const q = await this.quotations.getForShareLink(id);
+    return { quotationNumber: q.quotationNumber, pdf: await this.documents.quotationPdf(q) };
+  }
+
+  private signedPdfLink(purpose: string, id: number, path: (token: string) => string): string {
+    const token = createSignedToken(purpose, id, addDays(new Date(), SharedLinks.INVOICE_PDF_TTL_DAYS), config.jwt.accessSecret);
+    return `${config.publicBaseUrl.replace(/\/+$/, '')}${path(token)}`;
   }
 
   async whatsappInvoices(actor: AuthUser, invoiceIds: number[]) {

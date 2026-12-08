@@ -82,7 +82,6 @@ const FIELDS: Record<string, SettingField[]> = {
   ],
   whatsapp: [
     { key: 'manualSharingEnabled', label: 'Manual wa.me sharing', type: 'bool' },
-    { key: 'businessNumber', label: 'Business WhatsApp number', placeholder: PLACEHOLDERS.MOBILE, type: 'text', input: 'tel', maxLength: MOBILE_MAX },
     { key: 'cloudApiEnabled', label: 'WhatsApp Business Cloud API', type: 'bool', hint: 'Stays inactive until credentials are configured on the server' },
   ],
   email: [

@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { amcService, draftInvoiceService, invoiceService, paymentService } from '@/services/financeService';
 import { settingsService } from '@/services/engagementService';
 import { FOR_INVOICE, INVOICE_SHARE, MANUAL_PAYMENT } from '@/constants/ui';
-import { downloadBlob, toNumber } from '@/lib/utils';
+import { downloadBlob, printPdfBlob, sharePdfOnWhatsApp, toNumber } from '@/lib/utils';
 import type { PaymentForm } from '@/lib/validation';
 import type { Customer, QueryParams, ShareLink } from '@/types';
 import { ApiError } from '@/services/apiClient';
@@ -71,23 +71,8 @@ export function useInvoiceActions() {
       try {
         // Same PDF as download / email / WhatsApp (one generator on the server).
         const blob = await invoiceService.pdf(id);
-        if (print) {
-          // Print the PDF itself from a hidden frame (a "noopener" tab gives no handle to call print() on).
-          const url = URL.createObjectURL(blob);
-          const frame = document.createElement('iframe');
-          frame.setAttribute('aria-hidden', 'true');
-          frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-          frame.onload = () => {
-            frame.contentWindow?.focus();
-            frame.contentWindow?.print();
-            setTimeout(() => {
-              URL.revokeObjectURL(url);
-              frame.remove();
-            }, INVOICE_SHARE.PRINT_CLEANUP_MS);
-          };
-          frame.src = url;
-          document.body.appendChild(frame);
-        } else downloadBlob(blob, `${invoiceNumber}.pdf`);
+        if (print) printPdfBlob(blob, INVOICE_SHARE.PRINT_CLEANUP_MS);
+        else downloadBlob(blob, `${invoiceNumber}.pdf`);
       } catch (e) {
         toast.error(errorMessage(e));
       }
@@ -103,20 +88,7 @@ export function useInvoiceActions() {
       const [links, blob] = await Promise.all([invoiceService.share({ invoiceIds: [v.id], channel: 'WHATSAPP' }) as Promise<ShareLink[]>, invoiceService.pdf(v.id)]);
       const [link] = links;
       const fileName = `${v.invoiceNumber}.pdf`;
-      const file = new File([blob], fileName, { type: INVOICE_SHARE.PDF_MIME });
-      const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-      if (nav.share && nav.canShare?.({ files: [file] })) {
-        try {
-          await nav.share({ files: [file], text: link.message });
-          return;
-        } catch (e) {
-          if ((e as Error).name === 'AbortError') return; // user closed the share sheet
-          // e.g. NotAllowedError — fall through to download + chat.
-        }
-      }
-      downloadBlob(blob, fileName);
-      window.open(link.url, '_blank', 'noopener,noreferrer');
-      toast.info(INVOICE_SHARE.ATTACH_HINT(fileName));
+      if ((await sharePdfOnWhatsApp(blob, fileName, INVOICE_SHARE.PDF_MIME, link)) === 'downloaded') toast.info(INVOICE_SHARE.ATTACH_HINT(fileName));
     }),
     paymentReminder: useAction((id: number) => settingsService.whatsappLink('paymentReminder', id), { onSuccess: (r) => window.open(r.url, '_blank', 'noopener,noreferrer') }),
   };

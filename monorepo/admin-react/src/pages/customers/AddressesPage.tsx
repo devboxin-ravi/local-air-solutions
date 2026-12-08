@@ -7,6 +7,7 @@ import { Navigation } from 'lucide-react';
 import { useListState } from '@/hooks/useListState';
 import { useAllAddresses } from '@/hooks/usePeople';
 import { ROUTES } from '@/constants/routes';
+import { ROW_ACTIONS } from '@/constants/ui';
 import { mapsDirectionsUrl } from '@/lib/utils';
 import type { Address } from '@/types';
 import { Badge, PageHeader } from '@/components/common';
@@ -26,7 +27,7 @@ export default function AddressesPage() {
     { key: 'city', header: 'City / PIN', cell: (a) => <div><p>{a.city?.name}</p><p className="text-xs text-muted-foreground">{a.pincode}</p></div> },
     { key: 'area', header: 'Service area', cell: (a) => a.serviceArea?.name ?? <span className="text-amber-600">Not covered</span> },
     { key: 'geo', header: 'Coordinates', cell: (a) => (a.latitude ? <Badge tone="green">Verified</Badge> : <Badge tone="amber">Missing</Badge>) },
-    { key: 'map', header: '', align: 'right', cell: (a) => <Button size="sm" variant="ghost" asChild onClick={(e) => e.stopPropagation()}><a href={mapsDirectionsUrl(a.latitude, a.longitude, `${a.line1} ${a.city?.name ?? ''} ${a.pincode}`)} target="_blank" rel="noreferrer"><Navigation /> Map</a></Button> },
+    { key: ROW_ACTIONS.COLUMN_KEY, header: ROW_ACTIONS.HEADER, align: 'right', cell: (a) => <Button size="sm" variant="ghost" asChild onClick={(e) => e.stopPropagation()}><a href={mapsDirectionsUrl(a.latitude, a.longitude, `${a.line1} ${a.city?.name ?? ''} ${a.pincode}`)} target="_blank" rel="noreferrer"><Navigation /> Map</a></Button> },
   ];
 
   return (

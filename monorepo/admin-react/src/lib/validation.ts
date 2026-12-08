@@ -4,7 +4,7 @@
  */
 
 import { z } from 'zod';
-import { APP_CONTENT, LIMITS, MESSAGES, PATTERNS, TRACKER } from '@/constants/ui';
+import { APP_CONTENT, LIMITS, MESSAGES, PATTERNS, PURCHASE, QUOTATION, TRACKER } from '@/constants/ui';
 import { coordinatesError, parseCoordinates, toYmd } from '@/lib/utils';
 
 /**
@@ -253,7 +253,9 @@ export const settingsSchemas: Record<string, z.ZodTypeAny> = {
     })
     .passthrough()
     .superRefine((v, ctx) => {
-      if (v.defaultUpiAccount === 2 && !v.upiId2) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['upiId2'], message: 'Enter the second UPI ID or make account 1 the default' });
+      const second = v as { upiAccountName2?: string; upiPayeeName2?: string };
+      if (!v.upiId2 && (second.upiAccountName2?.trim() || second.upiPayeeName2?.trim())) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['upiId2'], message: 'Enter the UPI ID of the second account, or remove it' });
+      else if (v.defaultUpiAccount === 2 && !v.upiId2) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['upiId2'], message: 'Enter the second UPI ID or make account 1 the default' });
       if (v.upiEnabled && !v.upiId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['upiId'], message: 'Enter the UPI ID customers pay to' });
       if (v.upiEnabled && !v.upiPayeeName?.trim()) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['upiPayeeName'], message: 'Enter the name shown to customers' });
       if (!v.upiEnabled && !v.cashEnabled && !v.razorpayEnabled) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['cashEnabled'], message: 'Turn on at least one payment method' });
@@ -267,12 +269,7 @@ export const settingsSchemas: Record<string, z.ZodTypeAny> = {
     })
     .passthrough(),
   notification: z.object({ inApp: z.boolean(), push: z.boolean(), email: z.boolean(), whatsapp: z.boolean() }).passthrough(),
-  whatsapp: z
-    .object({ manualSharingEnabled: z.boolean(), businessNumber: optionalMobile, cloudApiEnabled: z.boolean() })
-    .passthrough()
-    .superRefine((v, ctx) => {
-      if (v.cloudApiEnabled && !v.businessNumber) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['businessNumber'], message: 'Required when the Cloud API is on' });
-    }),
+  whatsapp: z.object({ manualSharingEnabled: z.boolean(), cloudApiEnabled: z.boolean() }).passthrough(),
   email: z.object({ sendBookingUpdates: z.boolean(), sendInvoices: z.boolean(), sendReminders: z.boolean() }).passthrough(),
   workingHours: z
     .object({
@@ -427,6 +424,69 @@ export const manualInvoiceSchema = invoiceHeaderSchema
 export const ledgerAdjustmentSchema = z.object({ amount: positiveAmount, description: t(3, 500, 'Description') });
 export const refundSchema = (max: number) =>
   z.object({ amount: positiveAmount.refine((v) => v <= max, `Cannot exceed the paid amount (₹${max})`), reason: t(3, LIMITS.NOTES_MAX, 'Reason') });
+
+// ─── Quotations ───
+export const quotationSchema = invoiceHeaderSchema
+  .extend({
+    lines: z.array(invoiceLineSchema).min(1, 'Add at least one line').max(50, 'At most 50 lines'),
+    discount: rupeeField,
+    quotationDate: z.string().min(1, MESSAGES.REQUIRED),
+    validUntil: z.string().min(1, MESSAGES.REQUIRED),
+    subject: opt(QUOTATION.SUBJECT_MAX),
+    notes: notesField,
+    terms: opt(QUOTATION.TERMS_MAX),
+  })
+  .refine((v) => v.validUntil >= v.quotationDate, { message: 'Must be on or after the quotation date', path: ['validUntil'] })
+  .superRefine((v, ctx) => {
+    const subtotal = v.lines.reduce((s, l) => s + l.quantity * l.rate, 0);
+    if (v.discount > subtotal + 0.001) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['discount'], message: MESSAGES.DISCOUNT_TOO_BIG });
+  });
+
+// ─── Purchases & suppliers ───
+const notFuture = z.string().min(1, MESSAGES.REQUIRED).refine((v) => v <= toYmd(new Date()), MESSAGES.DATE_NOT_FUTURE);
+
+export const supplierSchema = z.object({
+  name: t(LIMITS.NAME_MIN, PURCHASE.SUPPLIER_NAME_MAX, 'Name').regex(PATTERNS.HAS_LETTER, MESSAGES.NAME_LETTERS),
+  contactPerson: opt(LIMITS.NAME_MAX),
+  mobile: optionalMobile,
+  email: optionalEmail,
+  gstin: optionalPattern(PATTERNS.GSTIN, MESSAGES.GSTIN, true),
+  address: opt(LIMITS.ADDRESS_MAX),
+  notes: notesField,
+  openingBalance: z.preprocess((v) => (v === '' || v === undefined ? 0 : v), amountField),
+  isActive: z.boolean(),
+});
+
+export const purchaseLineSchema = z.object({
+  description: t(2, 500, 'Description'),
+  quantity: requiredNumber(1, 100_000, { int: true }),
+  rate: amountField,
+});
+export const purchaseSchema = z
+  .object({
+    supplierId: z.number({ required_error: 'Select a supplier', invalid_type_error: 'Select a supplier' }).int().positive('Select a supplier'),
+    branchId: z.number({ required_error: 'Select a branch', invalid_type_error: 'Select a branch' }).int().positive('Select a branch'),
+    billNumber: opt(PURCHASE.BILL_NUMBER_MAX),
+    billDate: notFuture,
+    lines: z.array(purchaseLineSchema).min(1, 'Add at least one line').max(PURCHASE.MAX_LINES, `At most ${PURCHASE.MAX_LINES} lines`),
+    discount: amountField,
+    notes: notesField,
+  })
+  .superRefine((v, ctx) => {
+    const subtotal = v.lines.reduce((s, l) => s + l.quantity * l.rate, 0);
+    if (v.discount > subtotal + 0.001) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['discount'], message: MESSAGES.DISCOUNT_TOO_BIG });
+  });
+
+export const supplierPaymentSchema = (maxForBill?: number) =>
+  z.object({
+    supplierId: z.coerce.number({ invalid_type_error: 'Select a supplier' }).int().positive('Select a supplier'),
+    purchaseId: z.preprocess((v) => (v === '' || v === undefined ? null : v), z.coerce.number().int().positive().nullable()),
+    method: z.enum(['CASH', 'UPI_MANUAL', 'BANK_TRANSFER']),
+    amount: rupeeField.refine((v) => v > 0, 'Amount must be greater than 0').refine((v) => maxForBill === undefined || v <= maxForBill, `Only ₹${maxForBill ?? 0} is due on this bill`),
+    referenceNumber: opt(100),
+    paidAt: notFuture,
+    notes: notesField,
+  });
 
 // ─── Account ───
 export const profileSchema = z

@@ -163,7 +163,7 @@ export const TotalsSummary = ({ totals, applyGst, isInterState, className }: { t
           <Row label="SGST" value={formatMoneyExact(totals?.sgst)} />
         </>
       ))}
-    {!!totals?.roundOff && <Row label="Round off" value={`+ ${formatMoneyExact(totals.roundOff)}`} />}
+    {!!totals?.roundOff && <Row label="Round off" value={`${totals.roundOff > 0 ? '+' : '−'} ${formatMoneyExact(Math.abs(totals.roundOff))}`} />}
     <div className="flex items-center justify-between border-t pt-2.5">
       <dt className="font-display font-bold text-brand-navy">Grand total</dt>
       <dd className="num font-display text-lg font-extrabold text-brand-blue">{formatMoney(totals?.grandTotal)}</dd>

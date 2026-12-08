@@ -3,7 +3,7 @@
  */
 
 import { useState } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Pencil, Plus } from 'lucide-react';
 import { useStockActions, useStockList } from '@/hooks/useStock';
 import { useBranches, fieldErrors } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
@@ -14,7 +14,7 @@ import { LIMITS, PLACEHOLDERS, ROW_ACTIONS, STOCK } from '@/constants/ui';
 import { ROUTES } from '@/constants/routes';
 import { formatMoney, toNumber } from '@/lib/utils';
 import type { StockItem } from '@/types';
-import { ActiveBadge, Badge, ConfirmDialog, Field, PageHeader } from '@/components/common';
+import { ActiveBadge, Badge, ConfirmDialog, Field, PageHeader, ReadOnlyFields } from '@/components/common';
 import { DataTable, RowActions, type Column } from '@/components/DataTable';
 import { FilterBar, SearchInput } from '@/components/Filters';
 import { Button, Input, Label, NativeSelect, Switch } from '@/components/ui/primitives';
@@ -56,6 +56,8 @@ export default function StockPage() {
   const { data: branches } = useBranches({ activeOnly: true });
   const actions = useStockActions();
   const [editing, setEditing] = useState<StockItem | 'new' | null>(null);
+  /** View: the same form as Edit, every field read-only. */
+  const [readOnly, setReadOnly] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm());
   const [adjusting, setAdjusting] = useState<{ item: StockItem; direction: 1 | -1 } | null>(null);
   const [adjustment, setAdjustment] = useState({ quantity: '', note: '' });
@@ -67,8 +69,9 @@ export default function StockPage() {
     setFormError(null);
     reset();
   };
-  const openForm = (target: StockItem | 'new') => {
+  const openForm = (target: StockItem | 'new', view = false) => {
     clearErrors();
+    setReadOnly(view);
     setForm(target === 'new' ? emptyForm(scopeBranchId) : toForm(target));
     setEditing(target);
   };
@@ -145,6 +148,7 @@ export default function StockPage() {
       align: 'right',
       cell: (s) => (
         <RowActions
+          onView={() => openForm(s, true)}
           onEdit={can('masterData.edit') ? () => openForm(s) : undefined}
           onDelete={can('masterData.delete') && s.isActive ? () => setToDelete(s) : undefined}
         />
@@ -170,8 +174,9 @@ export default function StockPage() {
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent size="lg">
-          <DialogHeader title={editing === 'new' ? 'Add stock item' : 'Edit stock item'} />
-          <DialogBody className="grid gap-4 sm:grid-cols-2">
+          <DialogHeader title={editing === 'new' ? 'Add stock item' : `${readOnly ? ROW_ACTIONS.VIEW : ROW_ACTIONS.EDIT} stock item`} />
+          <DialogBody>
+            <ReadOnlyFields readOnly={readOnly} className="grid gap-4 sm:grid-cols-2">
             <Field label="Branch" required error={errors.branchId} htmlFor="stock-branchId">
               <NativeSelect searchable id="stock-branchId" disabled={editing !== 'new'} value={String(form.branchId)} onChange={(e) => setField('branchId', e.target.value)}>
                 <option value="">Select branch</option>
@@ -191,18 +196,37 @@ export default function StockPage() {
                 {STOCK.GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
               </NativeSelect>
             </Field>
-            {editing === 'new' && input('quantity', 'Opening quantity', { type: 'number', min: 0, max: STOCK.MAX_QUANTITY, placeholder: PLACEHOLDERS.OPENING_QUANTITY }, true)}
+            {editing === 'new' || readOnly ? (
+              input('quantity', editing === 'new' ? 'Opening quantity' : 'In stock', { type: 'number', min: 0, max: STOCK.MAX_QUANTITY, placeholder: PLACEHOLDERS.OPENING_QUANTITY }, true)
+            ) : (
+              // Shown read-only so the layout matches "Add"; stock changes go through the + / − buttons (with a note).
+              <Field label="In stock" hint={STOCK.EDIT_QUANTITY_HINT} htmlFor="stock-quantity">
+                <Input id="stock-quantity" value={`${form.quantity} ${form.unit}`} disabled />
+              </Field>
+            )}
             {input('lowStockLevel', 'Low-stock alert at', { type: 'number', min: 0, max: STOCK.MAX_QUANTITY, placeholder: PLACEHOLDERS.LOW_STOCK_LEVEL }, true)}
             {input('hsnCode', 'HSN code', { maxLength: 20, placeholder: PLACEHOLDERS.HSN_CODE })}
-            <div className="flex items-center justify-between rounded-lg border px-3.5 py-3 sm:col-span-2">
-              <Label>Active</Label>
-              <Switch checked={!!form.isActive} onCheckedChange={(v) => setField('isActive', v)} />
-            </div>
+            <Field label="Status">
+              <div className="flex h-control items-center justify-between rounded-lg border px-3.5">
+                <Label>Active</Label>
+                <Switch checked={!!form.isActive} onCheckedChange={(v) => setField('isActive', v)} aria-label="Active" />
+              </div>
+            </Field>
             {formError && <p className="rounded-lg bg-red-50 p-2.5 text-[13px] text-red-700 sm:col-span-2">{formError}</p>}
+            </ReadOnlyFields>
           </DialogBody>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
-            <Button loading={actions.create.isPending || actions.update.isPending} onClick={save}>Save</Button>
+            {readOnly ? (
+              <>
+                <Button variant="outline" onClick={() => setEditing(null)}>{ROW_ACTIONS.CLOSE}</Button>
+                {can('masterData.edit') && <Button onClick={() => setReadOnly(false)}><Pencil /> {ROW_ACTIONS.EDIT}</Button>}
+              </>
+            ) : (
+              <>
+                <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
+                <Button loading={actions.create.isPending || actions.update.isPending} onClick={save}>Save</Button>
+              </>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -61,6 +61,12 @@ export const NumberPrefixes = {
   AMC: 'AMC',
   CUSTOMER: 'CUS',
   STAFF: 'STF',
+  QUOTATION: 'QTN',
+  PURCHASE: 'PUR',
+  /** Payment made to a supplier. */
+  SUPPLIER_PAYMENT: 'SPY',
+  /** Supplier code prefix (SUP00001). */
+  SUPPLIER: 'SUP',
 } as const;
 export const NUMBER_PAD_LENGTH = 6;
 
@@ -76,6 +82,37 @@ export const ReferenceTypes = {
   PAYMENT: 'PAYMENT',
   ADJUSTMENT: 'ADJUSTMENT',
   OPENING: 'OPENING',
+  PURCHASE: 'PURCHASE',
+  SUPPLIER_PAYMENT: 'SUPPLIER_PAYMENT',
+} as const;
+
+/** Methods for money paid out to suppliers (no gateway). */
+export const SUPPLIER_PAYMENT_METHODS = ['CASH', 'UPI_MANUAL', 'BANK_TRANSFER'] as const;
+
+/** Quotation / estimate rules. */
+export const QuotationRules = {
+  DEFAULT_VALID_DAYS: 15,
+  MAX_VALID_DAYS: 365,
+  /** Statuses in which the quotation can still be edited. */
+  EDITABLE: ['DRAFT', 'SENT'] as string[],
+  /** Statuses that can be converted into an invoice. */
+  CONVERTIBLE: ['DRAFT', 'SENT', 'ACCEPTED'] as string[],
+  /** Status changes allowed by hand (CONVERTED only comes from converting). */
+  TRANSITIONS: {
+    DRAFT: ['SENT', 'ACCEPTED', 'REJECTED'],
+    SENT: ['DRAFT', 'ACCEPTED', 'REJECTED'],
+    ACCEPTED: ['SENT', 'REJECTED'],
+    REJECTED: ['SENT', 'ACCEPTED'],
+    CONVERTED: [],
+  } as Record<string, string[]>,
+  TERMS_MAX: 2000,
+  SUBJECT_MAX: 200,
+} as const;
+
+/** Purchase (supplier bill) rules. */
+export const PurchaseRules = {
+  BILL_NUMBER_MAX: 50,
+  MAX_LINES: 100,
 } as const;
 
 export const Amc = {

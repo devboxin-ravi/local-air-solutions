@@ -132,10 +132,11 @@ export class LedgerService {
   async outstanding(actor: AuthUser, q: { page?: number; pageSize?: number; branchId?: number }) {
     const branchId = resolveBranchScope(actor, q.branchId);
     const p = toPageParams(q.page, q.pageSize);
-    const { items, total } = await this.repo.outstandingCustomers(branchId, p.skip, p.take);
+    const { items, total, amount } = await this.repo.outstandingCustomers(branchId, p.skip, p.take);
     return {
       items: items.map((r) => ({ customerId: r.id, customerCode: r.customer_code, fullName: r.full_name, mobile: r.mobile, balance: moneyNumber(r.balance), lastEntry: r.last_entry })),
-      meta: toPageMeta(p, total),
+      // totalBalance: what all sundry debtors owe (every page, not only this one).
+      meta: { ...toPageMeta(p, total), totalBalance: moneyNumber(amount ?? 0) },
     };
   }
 }
