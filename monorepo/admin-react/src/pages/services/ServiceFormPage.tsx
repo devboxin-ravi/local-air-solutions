@@ -44,7 +44,6 @@ import {
   Switch,
   Textarea,
 } from "@/components/ui/primitives";
-import type { DiscountType } from "@/types";
 import { toast } from "sonner";
 import { PLACEHOLDERS } from "@/constants/ui";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -115,7 +114,7 @@ export default function ServiceFormPage({ readOnly = false }: { readOnly?: boole
         skillIds: s.skills.map((k) => k.id),
         branchIds: s.branches.map((b) => b.id),
         discountType: s.discountType ?? "NONE",
-        discountValue: s.discountValue != null ? String(s.discountValue) : "",
+        discountValue: s.discountValue != null && s.discountValue !== "" ? Number(s.discountValue) : "",
       });
   }, [existing.data, form]);
 
