@@ -126,22 +126,46 @@ export const downloadBlob = (blob: Blob, filename: string) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-/** Prints a PDF from a hidden frame (a "noopener" tab gives no handle to call print() on). */
+/**
+ * Prints a PDF blob. Uses a full-size off-screen iframe — Chrome / Edge / Windows
+ * (and many HP drivers) print blank pages from a 0×0 frame even when download works.
+ */
 export const printPdfBlob = (blob: Blob, cleanupMs: number) => {
-  const url = URL.createObjectURL(blob);
+  const pdf = blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' });
+  const url = URL.createObjectURL(pdf);
   const frame = document.createElement('iframe');
+  frame.setAttribute('title', 'Print document');
   frame.setAttribute('aria-hidden', 'true');
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-  frame.onload = () => {
-    frame.contentWindow?.focus();
-    frame.contentWindow?.print();
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-      frame.remove();
-    }, cleanupMs);
-  };
-  frame.src = url;
+  // Real dimensions required for the browser PDF viewer to paint before print().
+  frame.style.cssText =
+    'position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;padding:0;opacity:0;pointer-events:none;z-index:-1;';
   document.body.appendChild(frame);
+
+  let printed = false;
+  const cleanup = () => {
+    URL.revokeObjectURL(url);
+    frame.remove();
+  };
+  const triggerPrint = () => {
+    if (printed) return;
+    printed = true;
+    try {
+      frame.contentWindow?.focus();
+      frame.contentWindow?.print();
+    } catch {
+      // Popup / plugin blocked — open the PDF so the user can print from there.
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+    setTimeout(cleanup, cleanupMs);
+  };
+
+  frame.onload = () => {
+    // PDF plugins often fire onload before the first paint; a short wait avoids blank previews.
+    setTimeout(triggerPrint, 400);
+  };
+  // Some browsers never fire onload for blob PDFs in iframes.
+  setTimeout(triggerPrint, 1200);
+  frame.src = url;
 };
 
 /**
