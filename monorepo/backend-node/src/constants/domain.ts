@@ -215,6 +215,6 @@ export const AuditActions = {
 
 /** Stock (spare parts / material) rules. */
 export const StockRules = {
-  UNITS: ['PCS', 'MTR', 'KG', 'LTR', 'SET', 'BOX', 'SQFT', 'RUNNING_FT'],
+  UNITS: ['SQFT', 'RUNNING_FT', 'PCS', 'MTR', 'KG', 'LTR', 'SET', 'BOX'],
   MAX_QUANTITY: 1_000_000,
 } as const;
