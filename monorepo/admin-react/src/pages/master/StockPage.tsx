@@ -204,10 +204,14 @@ export default function StockPage() {
             {input('name', 'Item name', { maxLength: LIMITS.NAME_MAX, placeholder: PLACEHOLDERS.STOCK_NAME }, true)}
             <Field label="Unit" required error={errors.unit} htmlFor="stock-unit">
               <NativeSelect id="stock-unit" value={String(form.unit)} onChange={(e) => setField('unit', e.target.value)}>
-                {STOCK.UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                {STOCK.UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {STOCK.UNIT_LABELS[u]}
+                  </option>
+                ))}
               </NativeSelect>
             </Field>
-            {input('salePrice', 'Sale price (₹)', { type: 'number', min: 0, step: '0.01', placeholder: PLACEHOLDERS.SALE_PRICE }, true)}
+            {input('salePrice', 'Sale price (₹)', { type: 'number', min: 0, step: '0.01', placeholder: PLACEHOLDERS.SALE_PRICE })}
             <Field label="GST %" error={errors.gstRate} htmlFor="stock-gstRate">
               <NativeSelect id="stock-gstRate" value={String(form.gstRate)} onChange={(e) => setField('gstRate', e.target.value)}>
                 {STOCK.GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
@@ -221,7 +225,7 @@ export default function StockPage() {
                 <Input id="stock-quantity" value={`${form.quantity} ${form.unit}`} disabled />
               </Field>
             )}
-            {input('lowStockLevel', 'Low-stock alert at', { type: 'number', min: 0, max: STOCK.MAX_QUANTITY, placeholder: PLACEHOLDERS.LOW_STOCK_LEVEL }, true)}
+            {input('lowStockLevel', 'Low-stock alert at', { type: 'number', min: 0, max: STOCK.MAX_QUANTITY, placeholder: PLACEHOLDERS.LOW_STOCK_LEVEL })}
             {input('hsnCode', 'HSN code', { maxLength: 20, placeholder: PLACEHOLDERS.HSN_CODE })}
             <Field label="Discount type" error={errors.discountType} htmlFor="stock-discountType">
               <NativeSelect id="stock-discountType" value={String(form.discountType ?? 'NONE')} onChange={(e) => setField('discountType', e.target.value)}>

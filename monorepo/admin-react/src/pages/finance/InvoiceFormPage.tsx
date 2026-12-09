@@ -276,7 +276,15 @@ export default function InvoiceFormPage() {
                           const part = stockItems?.find((x) => -x.id === value);
                           if (part) {
                             const { discount: _d, quantity: _q, ...patch } = stockInvoiceLine(part);
-                            update(l.key, { ...patch, unitType: part.unit === 'RUNNING' ? 'RUNNING_FT' : 'PCS' });
+                            update(l.key, {
+                              ...patch,
+                              unitType:
+                                part.unit === 'RUNNING_FT' || part.unit === 'RUNNING'
+                                  ? 'RUNNING_FT'
+                                  : part.unit === 'SQFT'
+                                    ? 'SQFT'
+                                    : 'PCS',
+                            });
                             return;
                           }
                           const s = services?.find((x) => x.id === value);
@@ -304,7 +312,7 @@ export default function InvoiceFormPage() {
                         type="number"
                         inputMode="numeric"
                         min={1}
-                        max={l.unitType === 'RUNNING_FT' ? 100_000 : 999}
+                        max={l.unitType === 'RUNNING_FT' || l.unitType === 'SQFT' ? 100_000 : 999}
                         value={l.quantity} placeholder={PLACEHOLDERS.QUANTITY}
                         onChange={(e) =>
                           update(l.key, {

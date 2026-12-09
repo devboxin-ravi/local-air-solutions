@@ -14,7 +14,7 @@ export const invoiceLineSchema = z.object({
   stockItemId: id.optional().nullable(),
   description: trimmed(2, 500),
   quantity: z.coerce.number().int().min(1).max(100_000),
-  unitType: z.enum(['PCS', 'RUNNING_FT']).default('PCS'),
+  unitType: z.enum(['PCS', 'SQFT', 'RUNNING_FT']).default('PCS'),
   rate: money,
   discount: money.default(0),
   gstRate: gstRate.default(0),

@@ -111,7 +111,7 @@ export interface Product {
 }
 
 export type DiscountType = 'NONE' | 'PERCENTAGE' | 'FIXED';
-export type UnitType = 'PCS' | 'RUNNING_FT';
+export type UnitType = 'PCS' | 'SQFT' | 'RUNNING_FT';
 
 export interface StockItem {
   id: number;

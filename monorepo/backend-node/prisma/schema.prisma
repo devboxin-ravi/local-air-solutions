@@ -55,6 +55,7 @@ enum CatalogDiscountType {
 /// How quantity is measured on a bill line (quotation / invoice).
 enum LineUnitType {
   PCS
+  SQFT
   RUNNING_FT
 }
 

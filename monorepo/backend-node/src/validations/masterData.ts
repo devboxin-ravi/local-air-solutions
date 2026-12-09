@@ -55,12 +55,12 @@ export const stockItemSchema = z.object({
   name,
   unit: z.enum(StockRules.UNITS),
   hsnCode: optionalTrimmed(20),
-  salePrice: rupees,
+  salePrice: z.preprocess((v) => (v === '' || v === null || v === undefined ? 0 : v), rupees).default(0),
   discountType: z.enum(['NONE', 'PERCENTAGE', 'FIXED']).default('NONE'),
   discountValue: rupees.default(0),
   gstRate,
   quantity: stockQuantity.default(0),
-  lowStockLevel: stockQuantity.default(0),
+  lowStockLevel: z.preprocess((v) => (v === '' || v === null || v === undefined ? 0 : v), stockQuantity).default(0),
   isActive: z.boolean().default(true),
 });
 /** Branch and quantity are fixed after creation; quantity changes only through an adjustment. */
