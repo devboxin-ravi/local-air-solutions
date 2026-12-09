@@ -97,7 +97,11 @@ export default function StockPage() {
     setFormError(null);
     const parsed = validate(stockItemSchema, form);
     if (!parsed) return;
-    const body = emptyToNull(parsed) as Record<string, unknown>;
+    const body = emptyToNull({
+      ...parsed,
+      discountType: parsed.discountType ?? 'NONE',
+      discountValue: parsed.discountType === 'NONE' ? 0 : Number(parsed.discountValue) || 0,
+    }) as Record<string, unknown>;
     try {
       if (editing === 'new') await actions.create.mutateAsync(body);
       else if (editing) {

@@ -126,6 +126,9 @@ export default function ServiceFormPage({ readOnly = false }: { readOnly?: boole
         val.pricingType === "FREE" || val.pricingType === "QUOTATION"
           ? 0
           : val.basePrice,
+      // Persist catalog discount; empty value becomes 0 (column is NOT NULL).
+      discountType: val.discountType ?? "NONE",
+      discountValue: val.discountType === "NONE" ? 0 : Number(val.discountValue) || 0,
     });
     try {
       if (id) await actions.update.mutateAsync({ id, body });

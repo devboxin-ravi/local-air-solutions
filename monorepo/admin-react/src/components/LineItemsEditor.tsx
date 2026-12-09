@@ -189,7 +189,16 @@ export const LineItemsEditor = ({
               placeholder={PLACEHOLDERS.QUANTITY}
               onChange={(e) => {
                 const qty = Math.max(1, Math.floor(Number(e.target.value)) || 1);
-                update(l.key, { quantity: qty });
+                const catalog = l.serviceId
+                  ? services.find((s) => s.id === l.serviceId)
+                  : l.stockItemId
+                    ? stockItems.find((s) => s.id === l.stockItemId)
+                    : undefined;
+                const discount =
+                  mode === 'sale' && catalog
+                    ? computeDiscount(qty, l.rate, catalog.discountType, catalog.discountValue)
+                    : l.discount;
+                update(l.key, { quantity: qty, ...(mode === 'sale' ? { discount } : {}) });
               }}
             />
           </Field>
@@ -212,7 +221,19 @@ export const LineItemsEditor = ({
               step={mode === 'purchase' ? '0.01' : '1'}
               value={l.rate}
               placeholder={PLACEHOLDERS.AMOUNT}
-              onChange={(e) => update(l.key, { rate: Math.max(0, Number(e.target.value) || 0) })}
+              onChange={(e) => {
+                const rate = Math.max(0, Number(e.target.value) || 0);
+                const catalog = l.serviceId
+                  ? services.find((s) => s.id === l.serviceId)
+                  : l.stockItemId
+                    ? stockItems.find((s) => s.id === l.stockItemId)
+                    : undefined;
+                const discount =
+                  mode === 'sale' && catalog
+                    ? computeDiscount(l.quantity, rate, catalog.discountType, catalog.discountValue)
+                    : l.discount;
+                update(l.key, { rate, ...(mode === 'sale' ? { discount } : {}) });
+              }}
             />
           </Field>
           {mode === 'sale' && showDiscount(l) && (
