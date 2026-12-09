@@ -45,7 +45,7 @@ export default function QuotationFormPage() {
 
   const today = toYmd(new Date());
   const [form, setForm] = useState({ quotationDate: today, validUntil: addDaysYmd(today, QUOTATION.DEFAULT_VALID_DAYS), subject: '', notes: '', terms: '' });
-  const [opts, setOpts] = useState({ applyGst: true, isInterState: false, discount: 0 });
+  const [opts, setOpts] = useState({ applyGst: true, isInterState: false, discount: 0, showBankDetails: false });
   const [lines, setLines] = useState<EditorLine[]>([blankLine()]);
   const { errors, validate, clear, fromServer } = useFormErrors();
 
@@ -66,7 +66,7 @@ export default function QuotationFormPage() {
     setBranchId(q.branchId);
     setForm({ quotationDate: q.quotationDate.slice(0, 10), validUntil: q.validUntil.slice(0, 10), subject: q.subject ?? '', notes: q.notes ?? '', terms: q.terms ?? '' });
     // Stored per-line discounts include the quotation discount; the editor shows it once, at the bottom.
-    setOpts({ applyGst: q.applyGst, isInterState: q.isInterState, discount: toNumber(q.discount) });
+    setOpts({ applyGst: q.applyGst, isInterState: q.isInterState, discount: toNumber(q.discount), showBankDetails: q.showBankDetails ?? false });
     if (q.items?.length) setLines(toEditorLines(q.items));
   }, [existing.data]);
 
@@ -91,13 +91,16 @@ export default function QuotationFormPage() {
   };
 
   const valid = filledLines(lines);
-  const body = useMemo(() => ({ ...opts, lines: valid.map(({ key: _k, ...l }) => ({ ...l, discount: 0 })) }), [valid, opts]);
+  const body = useMemo(() => ({
+    ...opts,
+    lines: valid.map(({ key: _k, unitType, discount, ...l }) => ({ ...l, unitType, discount })),
+  }), [valid, opts]);
   const preview = useQuotationPreview(body, valid.length > 0);
 
   const save = () => {
     const parsed = validate(quotationSchema, { customerId: customer?.id, branchId: branchId === '' ? undefined : branchId, lines, discount: opts.discount, ...form });
     if (!parsed) return;
-    const payload = { ...body, quotationDate: form.quotationDate, validUntil: form.validUntil, subject: form.subject || null, notes: form.notes || null, terms: form.terms || null };
+    const payload = { ...body, quotationDate: form.quotationDate, validUntil: form.validUntil, subject: form.subject || null, notes: form.notes || null, terms: form.terms || null, showBankDetails: opts.showBankDetails };
     if (editId) {
       actions.update.mutate({ id: editId, body: payload }, { onSuccess: () => navigate(ROUTES.QUOTATION_DETAIL(editId), { replace: true }), onError: (e) => fromServer(e) });
     } else {
@@ -180,6 +183,7 @@ export default function QuotationFormPage() {
                     [
                       ['applyGst', 'Apply GST', 'Add GST at each line’s rate'],
                       ['isInterState', 'Inter-state', 'Use IGST instead of CGST+SGST'],
+                      ['showBankDetails', 'Show bank details', 'Print company bank account on the quotation'],
                     ] as const
                   ).map(([k, label, hint]) => (
                     <label key={k} className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg border p-3', opts[k] && 'border-brand-blue bg-brand-blue-50/50', k === 'isInterState' && !opts.applyGst && 'pointer-events-none opacity-50')}>

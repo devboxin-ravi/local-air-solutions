@@ -56,6 +56,8 @@ export const stockItemSchema = z.object({
   unit: z.enum(StockRules.UNITS),
   hsnCode: optionalTrimmed(20),
   salePrice: rupees,
+  discountType: z.enum(['NONE', 'PERCENTAGE', 'FIXED']).default('NONE'),
+  discountValue: rupees.default(0),
   gstRate,
   quantity: stockQuantity.default(0),
   lowStockLevel: stockQuantity.default(0),

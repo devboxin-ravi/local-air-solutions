@@ -17,7 +17,7 @@ import {
   errorMessage,
 } from "@/hooks/useApi";
 import { ROUTES } from "@/constants/routes";
-import { LIMITS, PRICING_TYPES, ROW_ACTIONS, SERVICE_CODE_MAX } from "@/constants/ui";
+import { DISCOUNT_TYPES, LIMITS, PRICING_TYPES, ROW_ACTIONS, SERVICE_CODE_MAX } from "@/constants/ui";
 import { emptyToNull, serviceSchema, type ServiceForm } from "@/lib/validation";
 import { assetUrl, cn, codeFromName } from "@/lib/utils";
 import {
@@ -44,6 +44,7 @@ import {
   Switch,
   Textarea,
 } from "@/components/ui/primitives";
+import type { DiscountType } from "@/types";
 import { toast } from "sonner";
 import { PLACEHOLDERS } from "@/constants/ui";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -68,6 +69,8 @@ const DEFAULTS: ServiceForm = {
   isActive: true,
   skillIds: [],
   branchIds: [],
+  discountType: "NONE",
+  discountValue: "",
 };
 
 /** `readOnly`: View — the same form as Edit, every field read-only. */
@@ -111,6 +114,8 @@ export default function ServiceFormPage({ readOnly = false }: { readOnly?: boole
         isActive: s.isActive,
         skillIds: s.skills.map((k) => k.id),
         branchIds: s.branches.map((b) => b.id),
+        discountType: s.discountType ?? "NONE",
+        discountValue: s.discountValue != null ? String(s.discountValue) : "",
       });
   }, [existing.data, form]);
 
@@ -389,6 +394,39 @@ export default function ServiceFormPage({ readOnly = false }: { readOnly?: boole
 
         <FormSection
           step={3}
+          title="Discount"
+          description="Applied automatically when this service is added to a quotation or invoice."
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Discount type" error={e.discountType?.message}>
+              <NativeSelect {...form.register("discountType")}>
+                {DISCOUNT_TYPES.map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            {v.discountType !== "NONE" && (
+              <Field
+                label={v.discountType === "PERCENTAGE" ? "Discount %" : "Discount amount (₹)"}
+                error={e.discountValue?.message}
+              >
+                <Input
+                  type="number"
+                  min={0}
+                  step={v.discountType === "PERCENTAGE" ? "0.01" : "1"}
+                  max={v.discountType === "PERCENTAGE" ? 100 : undefined}
+                  placeholder={v.discountType === "PERCENTAGE" ? "e.g. 10" : PLACEHOLDERS.AMOUNT}
+                  {...form.register("discountValue")}
+                />
+              </Field>
+            )}
+          </div>
+        </FormSection>
+
+        <FormSection
+          step={5}
           title="Technician skills"
           description="Used to suggest the right technician."
         >
@@ -407,7 +445,7 @@ export default function ServiceFormPage({ readOnly = false }: { readOnly?: boole
         </FormSection>
 
         <FormSection
-          step={4}
+          step={6}
           title="Branch availability"
           description="Leave empty to offer this service in every branch."
         >
@@ -426,7 +464,7 @@ export default function ServiceFormPage({ readOnly = false }: { readOnly?: boole
         </FormSection>
 
         <FormSection
-          step={5}
+          step={7}
           title="Visibility"
           description="Whether customers can book it and if it is featured."
         >
@@ -447,7 +485,7 @@ export default function ServiceFormPage({ readOnly = false }: { readOnly?: boole
         </FormSection>
 
         <FormSection
-          step={6}
+          step={8}
           title="Service reminders"
           description="Follow-up reminder to the customer after the job."
         >

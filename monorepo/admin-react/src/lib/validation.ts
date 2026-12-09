@@ -117,6 +117,8 @@ export const serviceSchema = z
     isActive: z.boolean(),
     skillIds: z.array(z.number()),
     branchIds: z.array(z.number()),
+    discountType: z.enum(['NONE', 'PERCENTAGE', 'FIXED']).optional().default('NONE'),
+    discountValue: z.union([z.coerce.number().min(0).max(100_000), z.literal('')]).optional(),
   })
   .refine((v) => v.pricingType === 'FREE' || v.pricingType === 'QUOTATION' || v.basePrice > 0, { message: 'Enter a price for fixed / starting price services', path: ['basePrice'] });
 export type ServiceForm = z.infer<typeof serviceSchema>;
@@ -396,6 +398,8 @@ export const stockItemSchema = z.object({
   quantity: requiredNumber(0, 1_000_000, { int: true }),
   lowStockLevel: requiredNumber(0, 1_000_000, { int: true }),
   isActive: z.boolean(),
+  discountType: z.enum(['NONE', 'PERCENTAGE', 'FIXED']).optional().default('NONE'),
+  discountValue: z.union([z.coerce.number().min(0).max(100_000), z.literal('')]).optional(),
 });
 export const stockAdjustSchema = z.object({ quantity: requiredNumber(1, 1_000_000, { int: true }), note: opt(1000) });
 

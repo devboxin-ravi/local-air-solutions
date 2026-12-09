@@ -10,7 +10,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useBranchScope } from '@/hooks/useBranchScope';
 import { useFormErrors } from '@/hooks/useFormErrors';
 import { emptyToNull, stockAdjustSchema, stockItemSchema } from '@/lib/validation';
-import { LIMITS, PLACEHOLDERS, ROW_ACTIONS, STOCK } from '@/constants/ui';
+import { DISCOUNT_TYPES, LIMITS, PLACEHOLDERS, ROW_ACTIONS, STOCK } from '@/constants/ui';
 import { ROUTES } from '@/constants/routes';
 import { formatMoney, toNumber } from '@/lib/utils';
 import type { StockItem } from '@/types';
@@ -33,6 +33,8 @@ const emptyForm = (branchId?: number): FormState => ({
   quantity: '',
   lowStockLevel: '',
   isActive: true,
+  discountType: 'NONE',
+  discountValue: '',
 });
 
 const toForm = (s: StockItem): FormState => ({
@@ -46,6 +48,8 @@ const toForm = (s: StockItem): FormState => ({
   quantity: String(s.quantity),
   lowStockLevel: String(s.lowStockLevel),
   isActive: s.isActive,
+  discountType: s.discountType ?? 'NONE',
+  discountValue: s.discountValue != null ? String(toNumber(s.discountValue)) : '',
 });
 
 export default function StockPage() {
@@ -206,6 +210,18 @@ export default function StockPage() {
             )}
             {input('lowStockLevel', 'Low-stock alert at', { type: 'number', min: 0, max: STOCK.MAX_QUANTITY, placeholder: PLACEHOLDERS.LOW_STOCK_LEVEL }, true)}
             {input('hsnCode', 'HSN code', { maxLength: 20, placeholder: PLACEHOLDERS.HSN_CODE })}
+            <Field label="Discount type" error={errors.discountType} htmlFor="stock-discountType">
+              <NativeSelect id="stock-discountType" value={String(form.discountType ?? 'NONE')} onChange={(e) => setField('discountType', e.target.value)}>
+                {DISCOUNT_TYPES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
+              </NativeSelect>
+            </Field>
+            {form.discountType !== 'NONE' && (
+              input(
+                'discountValue',
+                form.discountType === 'PERCENTAGE' ? 'Discount %' : 'Discount amount (₹)',
+                { type: 'number', min: 0, step: form.discountType === 'PERCENTAGE' ? '0.01' : '1', max: form.discountType === 'PERCENTAGE' ? '100' : undefined, placeholder: form.discountType === 'PERCENTAGE' ? 'e.g. 10' : PLACEHOLDERS.AMOUNT },
+              )
+            )}
             <Field label="Status">
               <div className="flex h-control items-center justify-between rounded-lg border px-3.5">
                 <Label>Active</Label>

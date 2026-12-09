@@ -13,7 +13,8 @@ export const invoiceLineSchema = z.object({
   serviceId: id.optional().nullable(),
   stockItemId: id.optional().nullable(),
   description: trimmed(2, 500),
-  quantity: z.coerce.number().int().min(1).max(1000),
+  quantity: z.coerce.number().int().min(1).max(100_000),
+  unitType: z.enum(['PCS', 'RUNNING_FT']).default('PCS'),
   rate: money,
   discount: money.default(0),
   gstRate: gstRate.default(0),
@@ -25,6 +26,7 @@ export const invoiceFromBookingSchema = z.object({
   isInterState: z.boolean().default(false),
   discount: money.default(0),
   isFreeService: z.boolean().default(false),
+  showBankDetails: z.boolean().default(true),
   lines: z.array(invoiceLineSchema).max(50).optional(),
   notes,
 });
@@ -36,6 +38,7 @@ export const invoiceManualSchema = z.object({
   isInterState: z.boolean().default(false),
   discount: money.default(0),
   isFreeService: z.boolean().default(false),
+  showBankDetails: z.boolean().default(true),
   lines: z.array(invoiceLineSchema).min(1).max(50),
   notes,
 });
@@ -297,6 +300,12 @@ export const settingValueSchemas: Record<SettingKey, z.ZodTypeAny> = {
       defaultUpiAccount: intIn(1, 2),
       upiChargePercent: z.coerce.number().min(0).max(MAX_PAYMENT_CHARGE_PERCENT).optional(),
       razorpayChargePercent: z.coerce.number().min(0).max(MAX_PAYMENT_CHARGE_PERCENT).optional(),
+      bankName: text(100),
+      bankAccountName: text(100),
+      bankAccountNumber: text(30),
+      bankIfsc: blankOr(z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid IFSC')),
+      bankBranch: text(100),
+      upiQrCodeUrl: blankOr(z.string().trim().url().max(500)),
     })
     .superRefine((v, ctx) => {
       if (v.defaultUpiAccount === 2 && v.upiId2 === '') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['upiId2'], message: 'Enter the second UPI ID or make account 1 the default' });
@@ -305,6 +314,16 @@ export const settingValueSchemas: Record<SettingKey, z.ZodTypeAny> = {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['cashEnabled'], message: 'Enable at least one payment method' });
       }
     }),
+  documents: z.object({
+    quotationPrefix: blankOr(z.string().trim().toUpperCase().min(1).max(10)),
+    quotationSeparator: z.enum(['/', '-', '_']).optional(),
+    quotationPadLength: intIn(1, 8),
+    invoicePrefix: blankOr(z.string().trim().toUpperCase().min(1).max(10)),
+    invoiceSeparator: z.enum(['/', '-', '_']).optional(),
+    invoicePadLength: intIn(1, 8),
+    showBankOnQuotationDefault: flag,
+    showBankOnInvoiceDefault: flag,
+  }),
   reminder: z.object({ enabled: flag, defaultIntervalMonths: intIn(1, 36), daysBeforeDue: intIn(0, 60), amcExpiryNoticeDays: intIn(0, 180) }),
   notification: z.object({ inApp: flag, push: flag, email: flag, whatsapp: flag }),
   whatsapp: z.object({ manualSharingEnabled: flag, cloudApiEnabled: flag, businessNumber: blankOr(mobile) }),

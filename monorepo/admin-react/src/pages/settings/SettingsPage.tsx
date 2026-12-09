@@ -67,6 +67,22 @@ const FIELDS: Record<string, SettingField[]> = {
   payment: [
     { key: 'policy', label: 'Payment policy', type: { options: [{ value: 'PAY_AFTER_SERVICE', label: 'Pay after service (confirm immediately)' }, { value: 'PREPAID_REQUIRED', label: 'Prepaid — confirm after verified payment' }] } },
     { key: '_methods', label: 'Payment methods in the app', type: 'paymentMethods' },
+    { key: 'bankName', label: 'Bank name', type: 'text', maxLength: 100, placeholder: 'e.g. HDFC Bank' },
+    { key: 'bankAccountName', label: 'Account holder name', type: 'text', maxLength: 100, placeholder: 'e.g. Local Air Solutions Pvt Ltd' },
+    { key: 'bankAccountNumber', label: 'Account number', type: 'text', maxLength: 50, placeholder: 'e.g. 50200012345678' },
+    { key: 'bankIfsc', label: 'IFSC code', type: 'text', maxLength: 20, placeholder: 'e.g. HDFC0001234' },
+    { key: 'bankBranch', label: 'Bank branch', type: 'text', maxLength: 100, placeholder: 'e.g. Civil Lines, Raipur' },
+    { key: 'upiQrCodeUrl', label: 'UPI QR code image URL', type: 'text', input: 'url', maxLength: 200, placeholder: 'https://', hint: 'Printed on bills when bank details are shown' },
+  ],
+  documents: [
+    { key: 'quotationPrefix', label: 'Quotation prefix', type: 'text', maxLength: 10, placeholder: 'e.g. QT' },
+    { key: 'quotationSeparator', label: 'Quotation separator', type: { options: [{ value: '/', label: '/' }, { value: '-', label: '-' }, { value: '_', label: '_' }] } },
+    { key: 'quotationPadLength', label: 'Quotation number pad length', type: 'number', placeholder: 'e.g. 4', hint: 'e.g. 4 → QT/0001' },
+    { key: 'invoicePrefix', label: 'Invoice prefix', type: 'text', maxLength: 10, placeholder: 'e.g. INV' },
+    { key: 'invoiceSeparator', label: 'Invoice separator', type: { options: [{ value: '/', label: '/' }, { value: '-', label: '-' }, { value: '_', label: '_' }] } },
+    { key: 'invoicePadLength', label: 'Invoice number pad length', type: 'number', placeholder: 'e.g. 4', hint: 'e.g. 4 → INV/0001' },
+    { key: 'showBankOnQuotationDefault', label: 'Show bank details on quotations by default', type: 'bool' },
+    { key: 'showBankOnInvoiceDefault', label: 'Show bank details on invoices by default', type: 'bool' },
   ],
   reminder: [
     { key: 'enabled', label: 'Service reminders enabled', type: 'bool' },

@@ -30,10 +30,22 @@ interface BillSnapshot {
   company?: { name?: string; legalName?: string; tagline?: string; address?: string; phone?: string; email?: string; gstin?: string; stateCode?: string; website?: string };
   branch?: { name?: string; address?: string; phone?: string; gstin?: string } | null;
   customer?: { name?: string; code?: string; mobile?: string; email?: string; address?: string };
+  bank?: {
+    bankName?: string;
+    accountName?: string;
+    accountNumber?: string;
+    ifsc?: string;
+    branch?: string;
+    upiId?: string;
+    upiPayeeName?: string;
+    qrCodeUrl?: string;
+  };
   bookingNumber?: string;
   amcNumber?: string;
   quotationNumber?: string;
   sacCode?: string;
+  showBankDetails?: boolean;
+  unitLabels?: Record<string, string>;
 }
 
 interface AmcUsage {
@@ -57,7 +69,7 @@ interface BillSpec {
   partyLabel: string;
   snap: BillSnapshot;
   bill: {
-    items: Array<{ description: string; hsnSac: string | null; quantity: number; rate: Money; discount: Money; gstRate: Money; amount: Money }>;
+    items: Array<{ description: string; hsnSac: string | null; quantity: number; unitType?: string; rate: Money; discount: Money; gstRate: Money; amount: Money }>;
     subtotal: Money;
     discount: Money;
     taxableAmount: Money;
@@ -68,6 +80,7 @@ interface BillSpec {
     igst: Money;
     roundOff: Money;
     grandTotal: Money;
+    showBankDetails?: boolean;
   };
   discountLabel: string;
   payment?: { amountPaid: Money; balanceDue: Money };
@@ -202,17 +215,21 @@ export class DocumentService {
       .text(snap.customer?.address ?? '', { width: W / 2 - 10 });
     if (snap.customer?.email) doc.text(snap.customer.email, { width: W / 2 - 10 });
 
-    // Items table
+    // Items table — SAC removed; Discount column only when any line has a discount.
     let y = Math.max(doc.y, 210) + 16;
+    const showDisc = bill.items.some((it) => moneyNumber(it.discount) > 0);
+    const showGstCol = bill.applyGst;
+    const unitLabels = snap.unitLabels ?? { PCS: 'Pcs', RUNNING_FT: 'Running Ft' };
+    const fixed = 22 + 48 + 55 + 70 + (showDisc ? 55 : 0) + (showGstCol ? 45 : 0) + 75;
     const cols = [
-      { h: '#', w: 22, a: 'left' as const },
-      { h: 'Description', w: W - 22 - 50 - 40 - 70 - 60 - 45 - 75, a: 'left' as const },
-      { h: 'SAC', w: 50, a: 'left' as const },
-      { h: 'Qty', w: 40, a: 'right' as const },
-      { h: 'Rate', w: 70, a: 'right' as const },
-      { h: 'Discount', w: 60, a: 'right' as const },
-      { h: 'GST %', w: 45, a: 'right' as const },
-      { h: 'Amount', w: 75, a: 'right' as const },
+      { h: '#', w: 22, a: 'left' as const, key: '#' },
+      { h: 'Item', w: Math.max(120, W - fixed), a: 'left' as const, key: 'item' },
+      { h: 'Qty', w: 48, a: 'right' as const, key: 'qty' },
+      { h: 'Unit', w: 55, a: 'left' as const, key: 'unit' },
+      { h: 'Rate', w: 70, a: 'right' as const, key: 'rate' },
+      ...(showDisc ? [{ h: 'Disc.', w: 55, a: 'right' as const, key: 'disc' }] : []),
+      ...(showGstCol ? [{ h: 'GST %', w: 45, a: 'right' as const, key: 'gst' }] : []),
+      { h: 'Amount', w: 75, a: 'right' as const, key: 'amount' },
     ];
     doc.rect(40, y, W, 22).fill(BRAND.blue);
     let x = 40;
@@ -247,7 +264,29 @@ export class DocumentService {
     }
     doc.font('Times-Roman').fontSize(fontSize).fillColor(BRAND.navy);
     bill.items.forEach((it, i) => {
-      const vals = [String(i + 1), it.description, it.hsnSac ?? snap.sacCode ?? '', String(it.quantity), formatInrExact(it.rate), formatInrExact(it.discount), `${moneyNumber(it.gstRate)}`, formatInrExact(it.amount)];
+      const unit = unitLabels[it.unitType ?? 'PCS'] ?? it.unitType ?? 'Pcs';
+      const vals = cols.map((c) => {
+        switch (c.key) {
+          case '#':
+            return String(i + 1);
+          case 'item':
+            return it.description;
+          case 'qty':
+            return String(it.quantity);
+          case 'unit':
+            return unit;
+          case 'rate':
+            return formatInrExact(it.rate);
+          case 'disc':
+            return formatInrExact(it.discount);
+          case 'gst':
+            return `${moneyNumber(it.gstRate)}`;
+          case 'amount':
+            return formatInrExact(it.amount);
+          default:
+            return '';
+        }
+      });
       const h = heights[i];
       if (y + h > itemsBottom) {
         doc.addPage();
@@ -256,7 +295,7 @@ export class DocumentService {
       if (i % 2 === 1) doc.rect(40, y, W, h).fill(BRAND.soft).fillColor(BRAND.navy);
       x = 40;
       vals.forEach((v, ci) => {
-        const clamp = oneLine && ci === 1 ? { height: fontSize + 2, ellipsis: true } : {};
+        const clamp = oneLine && cols[ci].key === 'item' ? { height: fontSize + 2, ellipsis: true } : {};
         doc.fillColor(BRAND.navy).text(v, x + 4, y + pad / 2, { width: cols[ci].w - 8, align: cols[ci].a, ...clamp });
         x += cols[ci].w;
       });
@@ -310,6 +349,22 @@ export class DocumentService {
     for (const s of spec.extraSections ?? []) section(s.title, s.text);
     if (spec.notes) section('Notes', spec.notes);
     if (spec.terms) section('Terms & conditions', spec.terms);
+
+    const showBank = (bill.showBankDetails ?? snap.showBankDetails) && snap.bank;
+    const bank = snap.bank;
+    if (showBank && bank && (bank.bankName || bank.accountNumber || bank.upiId || bank.ifsc)) {
+      const bankLines = [
+        bank.bankName ? `Bank: ${bank.bankName}` : '',
+        bank.accountName ? `A/c name: ${bank.accountName}` : '',
+        bank.accountNumber ? `A/c no.: ${bank.accountNumber}` : '',
+        bank.ifsc ? `IFSC: ${bank.ifsc}` : '',
+        bank.branch ? `Branch: ${bank.branch}` : '',
+        bank.upiId ? `UPI: ${bank.upiId}${bank.upiPayeeName ? ` (${bank.upiPayeeName})` : ''}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+      if (bankLines) section('Bank details', bankLines);
+    }
 
     // Footer
     // The footer sits inside the bottom margin on purpose; without this PDFKit starts an empty extra page.

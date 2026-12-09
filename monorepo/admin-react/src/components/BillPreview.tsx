@@ -6,14 +6,15 @@
 import { BrandLogo } from '@/components/common';
 import { TotalsSummary } from '@/components/FinanceWidgets';
 import { Card } from '@/components/ui/primitives';
-import { SERIAL_COLUMN } from '@/constants/ui';
+import { SERIAL_COLUMN, UNIT_TYPES } from '@/constants/ui';
 import { cn, formatMoneyExact, serialNumber, toNumber } from '@/lib/utils';
-import type { BillTotals, InvoiceItem } from '@/types';
+import type { BankDetails, BillTotals, InvoiceItem } from '@/types';
 
 export interface BillSnapshot {
   company?: { name?: string; legalName?: string; address?: string; phone?: string; email?: string; website?: string; gstin?: string; stateCode?: string };
   branch?: { name?: string; address?: string; phone?: string; gstin?: string } | null;
   customer?: { name?: string; code?: string; mobile?: string; email?: string; address?: string };
+  bank?: BankDetails | null;
 }
 
 export const BillPreview = ({
@@ -24,6 +25,7 @@ export const BillPreview = ({
   snapshot,
   items,
   totals,
+  showBankDetails,
   children,
 }: {
   heading: string;
@@ -33,10 +35,14 @@ export const BillPreview = ({
   snapshot: BillSnapshot;
   items: InvoiceItem[];
   totals: BillTotals;
+  showBankDetails?: boolean;
   /** Shown under the totals (notes, terms…). */
   children?: React.ReactNode;
 }) => {
   const snap = snapshot;
+  const hasDiscount = items.some((it) => toNumber(it.discount) > 0);
+  const unitLabel = (unitType?: string) => UNIT_TYPES.find((u) => u.value === unitType)?.label ?? unitType ?? '—';
+
   return (
     <Card className="overflow-hidden">
       <div className="h-1.5 bg-gradient-to-r from-brand-blue via-brand-blue-400 to-brand-green-500" />
@@ -77,12 +83,12 @@ export const BillPreview = ({
             <thead>
               <tr className="bg-brand-blue text-left text-[11.5px] font-semibold uppercase tracking-wide text-white">
                 <th className={cn('rounded-l-lg px-3 py-2.5', SERIAL_COLUMN.CLASS)}>{SERIAL_COLUMN.HEADER}</th>
-                <th className="px-3 py-2.5">Description</th>
-                <th className="px-3 py-2.5">SAC</th>
+                <th className="px-3 py-2.5">Item</th>
+                <th className="px-3 py-2.5 text-right">Unit</th>
                 <th className="px-3 py-2.5 text-right">Qty</th>
                 <th className="px-3 py-2.5 text-right">Rate</th>
-                <th className="px-3 py-2.5 text-right">Disc.</th>
-                <th className="px-3 py-2.5 text-right">GST</th>
+                {hasDiscount && <th className="px-3 py-2.5 text-right">Disc.</th>}
+                {totals.applyGst && <th className="px-3 py-2.5 text-right">GST%</th>}
                 <th className="rounded-r-lg px-3 py-2.5 text-right">Amount</th>
               </tr>
             </thead>
@@ -91,11 +97,11 @@ export const BillPreview = ({
                 <tr key={it.id}>
                   <td className={cn('px-3 py-3', SERIAL_COLUMN.CLASS, SERIAL_COLUMN.CELL_TEXT)}>{serialNumber(index)}</td>
                   <td className="px-3 py-3 font-medium text-brand-navy">{it.description}</td>
-                  <td className="px-3 py-3 text-slate-500">{it.hsnSac ?? '—'}</td>
+                  <td className="num px-3 py-3 text-right text-slate-500">{unitLabel(it.unitType)}</td>
                   <td className="num px-3 py-3 text-right">{it.quantity}</td>
                   <td className="num px-3 py-3 text-right">{formatMoneyExact(it.rate)}</td>
-                  <td className="num px-3 py-3 text-right">{toNumber(it.discount) ? formatMoneyExact(it.discount) : '—'}</td>
-                  <td className="num px-3 py-3 text-right">{toNumber(it.gstRate)}%</td>
+                  {hasDiscount && <td className="num px-3 py-3 text-right">{toNumber(it.discount) ? formatMoneyExact(it.discount) : '—'}</td>}
+                  {totals.applyGst && <td className="num px-3 py-3 text-right">{toNumber(it.gstRate)}%</td>}
                   <td className="num px-3 py-3 text-right font-semibold">{formatMoneyExact(it.amount)}</td>
                 </tr>
               ))}
@@ -121,6 +127,15 @@ export const BillPreview = ({
           />
         </div>
         {children}
+        {showBankDetails && snap.bank && (snap.bank.bankAccountNumber || snap.bank.upiQrCodeUrl) && (
+          <div className="mt-6 rounded-xl border border-brand-green-200 bg-brand-green-50/40 p-4 text-[13px]">
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Bank / Payment Details</p>
+            {snap.bank.bankAccountName && <p className="text-slate-700"><span className="font-medium">Account name:</span> {snap.bank.bankAccountName}</p>}
+            {snap.bank.bankName && <p className="text-slate-700"><span className="font-medium">Bank:</span> {snap.bank.bankName}{snap.bank.bankBranch ? ` · ${snap.bank.bankBranch}` : ''}</p>}
+            {snap.bank.bankAccountNumber && <p className="text-slate-700"><span className="font-medium">Account no.:</span> {snap.bank.bankAccountNumber}</p>}
+            {snap.bank.bankIfsc && <p className="text-slate-700"><span className="font-medium">IFSC:</span> {snap.bank.bankIfsc}</p>}
+          </div>
+        )}
       </div>
     </Card>
   );

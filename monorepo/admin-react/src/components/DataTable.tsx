@@ -4,7 +4,7 @@
  */
 
 import * as React from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, Eye, Pencil, Trash2, XCircle } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, Eye, FileCheck2, Pencil, Trash2, XCircle } from 'lucide-react';
 import { cn, formatNumber, serialNumber } from '@/lib/utils';
 import { COLUMN_RESIZE, ROW_ACTIONS, SERIAL_COLUMN } from '@/constants/ui';
 import { useColumnResize, type ColumnResize } from '@/hooks/useColumnResize';
@@ -62,12 +62,27 @@ const RowViewContext = React.createContext<(() => void) | undefined>(undefined);
  * missing handlers hide their button. Clicks never trigger the row's own onRowClick.
  * Inside a DataTable, View is always offered: without `onView` it shows the row's details in a dialog.
  */
-export const RowActions = ({ onView, onDownload, onEdit, onCancel, onDelete }: { onView?: () => void; onDownload?: () => void; onEdit?: () => void; onCancel?: () => void; onDelete?: () => void }) => {
+export const RowActions = ({
+  onView,
+  onDownload,
+  onEdit,
+  onConvert,
+  onCancel,
+  onDelete,
+}: {
+  onView?: () => void;
+  onDownload?: () => void;
+  onEdit?: () => void;
+  onConvert?: () => void;
+  onCancel?: () => void;
+  onDelete?: () => void;
+}) => {
   const showDetails = React.useContext(RowViewContext);
   const items: Array<{ key: string; label: string; icon: React.ReactNode; onClick?: () => void }> = [
     { key: 'download', label: ROW_ACTIONS.DOWNLOAD, icon: <Download />, onClick: onDownload },
     { key: 'view', label: ROW_ACTIONS.VIEW, icon: <Eye />, onClick: onView ?? showDetails },
     { key: 'edit', label: ROW_ACTIONS.EDIT, icon: <Pencil />, onClick: onEdit },
+    { key: 'convert', label: ROW_ACTIONS.CONVERT, icon: <FileCheck2 className="text-brand-blue" />, onClick: onConvert },
     { key: 'cancel', label: ROW_ACTIONS.CANCEL, icon: <XCircle className="text-amber-600" />, onClick: onCancel },
     { key: 'delete', label: ROW_ACTIONS.DELETE, icon: <Trash2 className="text-red-500" />, onClick: onDelete },
   ];

@@ -16,6 +16,7 @@ import {
   CreditCard,
   FileSpreadsheet,
   FileText,
+  FileCog,
   ListChecks,
   LayoutDashboard,
   MessagesSquare,
@@ -247,6 +248,7 @@ export const SETTINGS_MENU: NavModule = {
     section('workingHours', Clock, 'Business'),
     section('gst', Percent, 'Billing & Payments'),
     section('payment', CreditCard, 'Billing & Payments'),
+    section('documents', FileCog, 'Billing & Payments'),
     section('notification', Bell, 'Communication'),
     section('reminder', BellRing, 'Communication'),
     {

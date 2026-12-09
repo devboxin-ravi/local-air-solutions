@@ -92,6 +92,33 @@ export const hmacSha256Hex = (secret: string, payload: string | Buffer): string 
 export const formatDocNumber = (prefix: string, year: number, seq: number): string =>
   `${prefix}-${year}-${String(seq).padStart(NUMBER_PAD_LENGTH, '0')}`;
 
+/** Configurable document number, e.g. LAS/2026/009 or INV-2026-000001. */
+export const formatConfigurableDocNumber = (
+  prefix: string,
+  year: number,
+  seq: number,
+  opts?: { separator?: string; padLength?: number },
+): string => {
+  const separator = opts?.separator ?? '-';
+  const padLength = opts?.padLength ?? NUMBER_PAD_LENGTH;
+  return `${prefix}${separator}${year}${separator}${String(seq).padStart(padLength, '0')}`;
+};
+
+/** Line discount from master catalogue (PERCENTAGE of qty×rate, or FIXED ₹). */
+export const catalogLineDiscount = (
+  quantity: number,
+  rate: number,
+  discountType: string | null | undefined,
+  discountValue: number | null | undefined,
+): number => {
+  const value = Number(discountValue) || 0;
+  if (!discountType || discountType === 'NONE' || value <= 0) return 0;
+  const base = quantity * rate;
+  if (discountType === 'PERCENTAGE') return Math.min(base, (base * value) / 100);
+  if (discountType === 'FIXED') return Math.min(base, value);
+  return 0;
+};
+
 export const formatCode = (prefix: string, seq: number): string => `${prefix}${String(seq).padStart(5, '0')}`;
 
 // ─── Pagination ───

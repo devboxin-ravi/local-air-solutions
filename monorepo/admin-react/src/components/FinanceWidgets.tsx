@@ -184,6 +184,7 @@ export interface InvoiceOptionsValue {
   discount: number;
   isFreeService: boolean;
   notes: string;
+  showBankDetails?: boolean;
 }
 
 export const InvoiceOptions = ({ value, onChange, errors = {} }: { value: InvoiceOptionsValue; onChange: (v: InvoiceOptionsValue) => void; errors?: Record<string, string | undefined> }) => (
@@ -193,6 +194,7 @@ export const InvoiceOptions = ({ value, onChange, errors = {} }: { value: Invoic
         ['applyGst', 'Apply GST', 'Add configured GST'],
         ['isInterState', 'Inter-state', 'Use IGST instead of CGST+SGST'],
         ['isFreeService', 'Free service', '100% discount, value retained'],
+        ['showBankDetails', 'Show bank details', 'Print bank account on the invoice'],
       ] as const).map(([k, label, hint]) => (
         <label key={k} className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg border p-3', value[k] && 'border-brand-blue bg-brand-blue-50/50', k === 'isInterState' && !value.applyGst && 'pointer-events-none opacity-50')}>
           <Checkbox checked={value[k]} onCheckedChange={(c) => onChange({ ...value, [k]: !!c })} className="mt-0.5" />
