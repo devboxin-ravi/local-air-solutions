@@ -100,8 +100,8 @@ export const DEFAULT_SETTINGS: Record<SettingKey, Record<string, unknown>> = {
     bankAccountNumber: '',
     bankIfsc: '',
     bankBranch: '',
-    /** Public URL of a UPI QR image (optional). */
-    upiQrCodeUrl: '',
+    /** Which configured UPI account is printed (with auto QR) on quotations / invoices. */
+    billUpiAccount: 1,
   },
   documents: {
     quotationPrefix: 'LAS',

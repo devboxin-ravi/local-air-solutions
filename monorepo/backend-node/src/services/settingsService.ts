@@ -59,7 +59,8 @@ export interface PaymentSettings {
   bankAccountNumber: string;
   bankIfsc: string;
   bankBranch: string;
-  upiQrCodeUrl: string;
+  /** 1 or 2 — UPI account shown on quotations / invoices (QR is generated from its ID). */
+  billUpiAccount: number;
 }
 
 export interface DocumentSettings {

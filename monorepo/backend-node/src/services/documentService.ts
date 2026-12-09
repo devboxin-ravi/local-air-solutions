@@ -11,6 +11,7 @@ import { config } from '../config';
 import { InvoiceDetail } from '../repositories/financeRepository';
 import { QuotationDetail } from '../repositories/quotationRepository';
 import { formatDisplayDate, formatInr, formatInrExact, moneyNumber } from '../utils/helpers';
+import { upiQrPng } from '../utils/upiQr';
 
 /** Invoice item table sizing: rows shrink between these bounds so the invoice stays on one A4 page. */
 const ITEM_TABLE = {
@@ -38,7 +39,6 @@ interface BillSnapshot {
     branch?: string;
     upiId?: string;
     upiPayeeName?: string;
-    qrCodeUrl?: string;
   };
   bookingNumber?: string;
   amcNumber?: string;
@@ -100,7 +100,11 @@ const BRAND = {
   soft: '#F4F8EC',
 };
 
-const LOGO_CANDIDATES = ['brand/logo.png', 'brand/logo.jpg'];
+/** Relative logo paths checked under upload dir and the app working directory. */
+const LOGO_CANDIDATES = ['brand/logo.png', 'brand/logo.jpg', 'uploads/brand/logo.png', 'uploads/brand/logo.jpg'];
+
+/** Header logo box on A4 bills (pt). Sized to match the on-screen quotation preview. */
+const BILL_LOGO = { x: 40, y: 22, maxW: 280, maxH: 92 } as const;
 
 export interface ExportColumn {
   key: string;
@@ -111,9 +115,12 @@ export interface ExportColumn {
 
 export class DocumentService {
   private logoPath(): string | null {
-    for (const rel of LOGO_CANDIDATES) {
-      const p = path.resolve(config.upload.dir, rel);
-      if (fs.existsSync(p)) return p;
+    const roots = [path.resolve(config.upload.dir), path.resolve(process.cwd()), path.resolve(process.cwd(), 'uploads')];
+    for (const root of roots) {
+      for (const rel of LOGO_CANDIDATES) {
+        const p = path.resolve(root, rel);
+        if (fs.existsSync(p)) return p;
+      }
     }
     return null;
   }
@@ -171,52 +178,55 @@ export class DocumentService {
   }
 
   /** Shared layout of invoices and quotations: header, from / to, item table, totals, notes, footer. */
-  private billPdf(spec: BillSpec): Promise<Buffer> {
+  private async billPdf(spec: BillSpec): Promise<Buffer> {
     const { snap, bill } = spec;
     const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: spec.docTitle } });
     const chunks: Buffer[] = [];
     doc.on('data', (c: Buffer) => chunks.push(c));
     const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
+    const upiId = snap.bank?.upiId?.trim() || '';
+    const upiQr = upiId ? await upiQrPng(upiId, snap.bank?.upiPayeeName, 140).catch(() => null) : null;
 
     const W = doc.page.width - 80;
     const logo = this.logoPath();
-    if (logo) doc.image(logo, 40, 34, { fit: [190, 56] });
-    else doc.fillColor(BRAND.blue).font('Times-Bold').fontSize(20).text(snap.company?.name || 'Local Air Solutions', 40, 40);
+    if (logo) doc.image(logo, BILL_LOGO.x, BILL_LOGO.y, { fit: [BILL_LOGO.maxW, BILL_LOGO.maxH] });
+    else doc.fillColor(BRAND.blue).font('Times-Bold').fontSize(22).text(snap.company?.name || 'Local Air Solutions', 40, 36);
 
-    doc.fillColor(BRAND.navy).font('Times-Bold').fontSize(22).text(spec.heading, 40, 40, { width: W, align: 'right' });
-    doc.font('Times-Roman').fontSize(9).fillColor(BRAND.slate).text(spec.metaLines[0] ?? '', 40, 68, { width: W, align: 'right' });
+    doc.fillColor(BRAND.blue).font('Times-Bold').fontSize(22).text(spec.heading, 40, 36, { width: W, align: 'right' });
+    doc.font('Times-Roman').fontSize(9).fillColor(BRAND.blue).text(spec.metaLines[0] ?? '', 40, 66, { width: W, align: 'right' });
     for (const line of spec.metaLines.slice(1)) doc.text(line, { width: W, align: 'right' });
 
-    doc.moveTo(40, 112).lineTo(40 + W, 112).lineWidth(2).strokeColor(BRAND.green).stroke();
+    const headerBottom = logo ? BILL_LOGO.y + BILL_LOGO.maxH + 10 : 108;
+    doc.moveTo(40, headerBottom).lineTo(40 + W, headerBottom).lineWidth(2).strokeColor(BRAND.green).stroke();
 
     // From / Bill to
-    const top = 124;
+    const top = headerBottom + 12;
     // FROM = Settings → Company Profile; the branch only adds its name (and its own GSTIN when separately registered).
     const company = snap.company ?? {};
     const branch = snap.branch ?? null;
-    doc.fillColor(BRAND.slate).fontSize(8).font('Times-Bold').text('FROM', 40, top);
-    doc.fillColor(BRAND.navy).fontSize(10).font('Times-Bold').text(company.legalName || company.name || '', 40, top + 12, { width: W / 2 - 10 });
+    doc.fillColor(BRAND.blue).fontSize(8).font('Times-Bold').text('FROM', 40, top);
+    doc.fillColor(BRAND.blue).fontSize(10).font('Times-Bold').text(company.legalName || company.name || '', 40, top + 12, { width: W / 2 - 10 });
     const fromLines = [
       company.address || branch?.address,
       branch?.name ? `Branch: ${branch.name}` : '',
       [company.phone || branch?.phone, company.email].filter(Boolean).join(' · '),
       company.website,
     ].filter(Boolean);
-    doc.font('Times-Roman').fontSize(9).fillColor(BRAND.slate).text(fromLines.join('\n'), { width: W / 2 - 10 });
+    doc.font('Times-Roman').fontSize(9).fillColor(BRAND.blue).text(fromLines.join('\n'), { width: W / 2 - 10 });
     const gstin = branch?.gstin || company.gstin;
     const stateCode = branch?.gstin ? '' : company.stateCode;
     if (gstin) doc.text(`GSTIN: ${gstin}${stateCode ? ` · State code: ${stateCode}` : ''}`, { width: W / 2 - 10 });
 
     const cx = 40 + W / 2 + 10;
-    doc.fillColor(BRAND.slate).fontSize(8).font('Times-Bold').text(spec.partyLabel, cx, top);
-    doc.fillColor(BRAND.navy).fontSize(10).font('Times-Bold').text(snap.customer?.name ?? '', cx, top + 12, { width: W / 2 - 10 });
-    doc.font('Times-Roman').fontSize(9).fillColor(BRAND.slate)
+    doc.fillColor(BRAND.blue).fontSize(8).font('Times-Bold').text(spec.partyLabel, cx, top);
+    doc.fillColor(BRAND.blue).fontSize(10).font('Times-Bold').text(snap.customer?.name ?? '', cx, top + 12, { width: W / 2 - 10 });
+    doc.font('Times-Roman').fontSize(9).fillColor(BRAND.blue)
       .text(`${snap.customer?.code ?? ''}  ${snap.customer?.mobile ?? ''}`, { width: W / 2 - 10 })
       .text(snap.customer?.address ?? '', { width: W / 2 - 10 });
     if (snap.customer?.email) doc.text(snap.customer.email, { width: W / 2 - 10 });
 
     // Items table — SAC removed; Discount column only when any line has a discount.
-    let y = Math.max(doc.y, 210) + 16;
+    let y = Math.max(doc.y, top + 86) + 16;
     const showDisc = bill.items.some((it) => moneyNumber(it.discount) > 0);
     const showGstCol = bill.applyGst;
     const unitLabels = snap.unitLabels ?? { PCS: 'Pcs', RUNNING_FT: 'Running Ft' };
@@ -363,7 +373,22 @@ export class DocumentService {
       ]
         .filter(Boolean)
         .join('\n');
-      if (bankLines) section('Bank details', bankLines);
+      if (bankLines) {
+        const qrSize = 72;
+        const textWidth = upiQr ? W - qrSize - 16 : W;
+        y += 8;
+        doc.font('Times-Bold').fontSize(9).fillColor(BRAND.blue).text('Bank details', 40, y);
+        const textTop = doc.y + 2;
+        const room = footerTop - 8 - textTop;
+        if (room > 10) {
+          doc.font('Times-Roman').fillColor(BRAND.blue).text(bankLines, 40, textTop, { width: textWidth, height: room, ellipsis: true });
+          if (upiQr) {
+            const qrY = Math.min(textTop, footerTop - qrSize - 4);
+            doc.image(upiQr, 40 + W - qrSize, qrY, { width: qrSize, height: qrSize });
+          }
+        }
+        y = Math.max(doc.y, upiQr ? textTop + qrSize : doc.y);
+      }
     }
 
     // Footer
@@ -410,9 +435,9 @@ export class DocumentService {
     const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
     const W = doc.page.width - 72;
     const logo = this.logoPath();
-    if (logo) doc.image(logo, 36, 28, { fit: [150, 44] });
-    doc.font('Times-Bold').fontSize(16).fillColor(BRAND.navy).text(title, 36, 32, { width: W, align: 'right' });
-    doc.font('Times-Roman').fontSize(9).fillColor(BRAND.slate).text(subtitle, { width: W, align: 'right' });
+    if (logo) doc.image(logo, 36, 24, { fit: [200, 60] });
+    doc.font('Times-Bold').fontSize(16).fillColor(BRAND.blue).text(title, 36, 32, { width: W, align: 'right' });
+    doc.font('Times-Roman').fontSize(9).fillColor(BRAND.blue).text(subtitle, { width: W, align: 'right' });
     let y = 86;
     const cw = W / columns.length;
     const header = () => {

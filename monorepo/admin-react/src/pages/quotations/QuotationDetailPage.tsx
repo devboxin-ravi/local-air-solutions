@@ -85,22 +85,22 @@ export default function QuotationDetailPage() {
           showBankDetails={q.showBankDetails}
         >
           {(q.subject || q.notes || q.terms) && (
-            <div className="mt-6 space-y-3 border-t pt-4 text-[13px] text-slate-700">
+            <div className="mt-6 space-y-3 border-t pt-4 text-[13px] text-brand-blue/80">
               {q.subject && (
                 <p>
-                  <span className="font-semibold text-brand-navy">Subject: </span>
+                  <span className="font-semibold text-brand-blue">Subject: </span>
                   {q.subject}
                 </p>
               )}
               {q.notes && (
                 <p>
-                  <span className="font-semibold text-brand-navy">Notes: </span>
+                  <span className="font-semibold text-brand-blue">Notes: </span>
                   {q.notes}
                 </p>
               )}
               {q.terms && (
                 <div>
-                  <p className="font-semibold text-brand-navy">Terms & conditions</p>
+                  <p className="font-semibold text-brand-blue">Terms & conditions</p>
                   <p className="whitespace-pre-line">{q.terms}</p>
                 </div>
               )}

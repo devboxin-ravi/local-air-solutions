@@ -23,7 +23,7 @@ import { TrackerStepsEditor, type TrackerStepValue } from '@/components/TrackerS
 import { AppContentEditor, type AppContentValue } from '@/components/AppContentEditor';
 import { PaymentMethodsEditor, RazorpayKeysDialog, type PaymentMethodValues } from '@/components/PaymentMethods';
 
-type FieldType = 'text' | 'number' | 'bool' | 'textarea' | 'time' | 'days' | 'trackerSteps' | 'appContent' | 'paymentMethods' | { options: Array<{ value: string; label: string }> };
+type FieldType = 'text' | 'number' | 'bool' | 'textarea' | 'time' | 'days' | 'trackerSteps' | 'appContent' | 'paymentMethods' | 'billUpi' | { options: Array<{ value: string; label: string }> };
 interface SettingField {
   key: string;
   label: string;
@@ -72,7 +72,7 @@ const FIELDS: Record<string, SettingField[]> = {
     { key: 'bankAccountNumber', label: 'Account number', type: 'text', maxLength: 50, placeholder: 'e.g. 50200012345678' },
     { key: 'bankIfsc', label: 'IFSC code', type: 'text', maxLength: 20, placeholder: 'e.g. HDFC0001234' },
     { key: 'bankBranch', label: 'Bank branch', type: 'text', maxLength: 100, placeholder: 'e.g. Civil Lines, Raipur' },
-    { key: 'upiQrCodeUrl', label: 'UPI QR code image URL', type: 'text', input: 'url', maxLength: 200, placeholder: 'https://', hint: 'Printed on bills when bank details are shown' },
+    { key: 'billUpiAccount', label: 'UPI for quotations & invoices', type: 'billUpi', hint: 'Selected UPI ID and its QR are printed when bank details are shown' },
   ],
   documents: [
     { key: 'quotationPrefix', label: 'Quotation prefix', type: 'text', maxLength: 10, placeholder: 'e.g. QT' },
@@ -235,6 +235,32 @@ export default function SettingsPage() {
                       />
                     </div>
                   );
+                if (f.type === 'billUpi') {
+                  const upiOptions = [
+                    values.upiId ? { value: '1', label: `${String(values.upiAccountName || 'UPI account 1')} · ${String(values.upiId)}` } : null,
+                    values.upiId2 ? { value: '2', label: `${String(values.upiAccountName2 || 'UPI account 2')} · ${String(values.upiId2)}` } : null,
+                  ].filter(Boolean) as Array<{ value: string; label: string }>;
+                  return (
+                    <Field key={f.key} label={f.label} hint={f.hint} error={errors[f.key]} htmlFor={`setting-${f.key}`}>
+                      <NativeSelect
+                        id={`setting-${f.key}`}
+                        value={String(v ?? (upiOptions[0]?.value ?? '1'))}
+                        disabled={!editable || upiOptions.length === 0}
+                        onChange={(e) => set(f.key, Number(e.target.value))}
+                      >
+                        {upiOptions.length === 0 ? (
+                          <option value="1">Add a UPI ID under Payment methods first</option>
+                        ) : (
+                          upiOptions.map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))
+                        )}
+                      </NativeSelect>
+                    </Field>
+                  );
+                }
                 if (f.type === 'trackerSteps')
                   return (
                     <div key={f.key} className="sm:col-span-2">

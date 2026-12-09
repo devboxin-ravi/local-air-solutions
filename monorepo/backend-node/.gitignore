@@ -37,3 +37,4 @@ Thumbs.db
 # Runtime uploads (brand assets are versioned)
 uploads/*
 !uploads/brand/
+!uploads/brand/**

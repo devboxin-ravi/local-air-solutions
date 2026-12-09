@@ -305,10 +305,11 @@ export const settingValueSchemas: Record<SettingKey, z.ZodTypeAny> = {
       bankAccountNumber: text(30),
       bankIfsc: blankOr(z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid IFSC')),
       bankBranch: text(100),
-      upiQrCodeUrl: blankOr(z.string().trim().url().max(500)),
+      billUpiAccount: intIn(1, 2),
     })
     .superRefine((v, ctx) => {
       if (v.defaultUpiAccount === 2 && v.upiId2 === '') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['upiId2'], message: 'Enter the second UPI ID or make account 1 the default' });
+      if (v.billUpiAccount === 2 && v.upiId2 === '') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['billUpiAccount'], message: 'Select a UPI account that has an ID, or add the second UPI ID' });
       if (v.upiEnabled === true && v.upiId === '') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['upiId'], message: 'UPI ID is required while UPI is enabled' });
       if (v.upiEnabled === false && v.cashEnabled === false && v.razorpayEnabled === false) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['cashEnabled'], message: 'Enable at least one payment method' });

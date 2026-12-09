@@ -250,6 +250,7 @@ export const settingsSchemas: Record<string, z.ZodTypeAny> = {
       razorpayEnabled: z.boolean(),
       upiId2: optionalPattern(PATTERNS.UPI_ID, MESSAGES.UPI_ID),
       defaultUpiAccount: z.coerce.number().int().min(1).max(2).optional(),
+      billUpiAccount: z.coerce.number().int().min(1).max(2).optional(),
       upiChargePercent: z.coerce.number().min(0).max(10, 'Between 0 and 10').optional(),
       razorpayChargePercent: z.coerce.number().min(0).max(10, 'Between 0 and 10').optional(),
     })
@@ -258,6 +259,7 @@ export const settingsSchemas: Record<string, z.ZodTypeAny> = {
       const second = v as { upiAccountName2?: string; upiPayeeName2?: string };
       if (!v.upiId2 && (second.upiAccountName2?.trim() || second.upiPayeeName2?.trim())) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['upiId2'], message: 'Enter the UPI ID of the second account, or remove it' });
       else if (v.defaultUpiAccount === 2 && !v.upiId2) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['upiId2'], message: 'Enter the second UPI ID or make account 1 the default' });
+      if (v.billUpiAccount === 2 && !v.upiId2) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['billUpiAccount'], message: 'Select a UPI account that has an ID, or add the second UPI ID' });
       if (v.upiEnabled && !v.upiId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['upiId'], message: 'Enter the UPI ID customers pay to' });
       if (v.upiEnabled && !v.upiPayeeName?.trim()) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['upiPayeeName'], message: 'Enter the name shown to customers' });
       if (!v.upiEnabled && !v.cashEnabled && !v.razorpayEnabled) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['cashEnabled'], message: 'Turn on at least one payment method' });

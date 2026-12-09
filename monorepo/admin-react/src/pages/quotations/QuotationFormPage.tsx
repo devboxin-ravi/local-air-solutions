@@ -1,6 +1,6 @@
 /**
  * New / edit quotation: customer and branch, dates and subject, line items (services, stock or custom),
- * GST and discount, notes and terms, with live totals.
+ * GST toggles, notes and terms, with live totals. Line discounts come from master.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -14,9 +14,9 @@ import { useBranchScope } from '@/hooks/useBranchScope';
 import { useFormErrors } from '@/hooks/useFormErrors';
 import { useGoBack } from '@/hooks/useGoBack';
 import { ROUTES } from '@/constants/routes';
-import { PLACEHOLDERS, QUOTATION } from '@/constants/ui';
+import { QUOTATION } from '@/constants/ui';
 import { quotationSchema } from '@/lib/validation';
-import { cn, toNumber, toYmd } from '@/lib/utils';
+import { cn, toYmd } from '@/lib/utils';
 import type { Customer } from '@/types';
 import { ErrorState, Field, FormCard, FormSection, LoadingBlock, PageHeader } from '@/components/common';
 import { CustomerPicker } from '@/components/Pickers';
@@ -65,8 +65,8 @@ export default function QuotationFormPage() {
     setCustomer(q.customer);
     setBranchId(q.branchId);
     setForm({ quotationDate: q.quotationDate.slice(0, 10), validUntil: q.validUntil.slice(0, 10), subject: q.subject ?? '', notes: q.notes ?? '', terms: q.terms ?? '' });
-    // Stored per-line discounts include the quotation discount; the editor shows it once, at the bottom.
-    setOpts({ applyGst: q.applyGst, isInterState: q.isInterState, discount: toNumber(q.discount), showBankDetails: q.showBankDetails ?? false });
+    // Document-level discount is no longer editable; line discounts come from service/item master.
+    setOpts({ applyGst: q.applyGst, isInterState: q.isInterState, discount: 0, showBankDetails: q.showBankDetails ?? false });
     if (q.items?.length) setLines(toEditorLines(q.items));
   }, [existing.data]);
 
@@ -176,7 +176,7 @@ export default function QuotationFormPage() {
             <FormSection step={2} title="Line items" description="Services, stock items or custom work. Prices can be changed per quotation.">
               <LineItemsEditor mode="sale" lines={lines} onChange={setLines} services={services ?? []} stockItems={stockItems ?? []} errors={errors} onClearError={clear} disabled={locked} />
             </FormSection>
-            <FormSection step={3} title="GST, discount & terms" description="Printed on the quotation PDF.">
+            <FormSection step={3} title="GST & terms" description="Printed on the quotation PDF. Line discounts come from the service or item.">
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   {(
@@ -195,14 +195,9 @@ export default function QuotationFormPage() {
                     </label>
                   ))}
                 </div>
-                <div className="grid gap-4 sm:grid-cols-[180px_1fr]">
-                  <Field label="Discount (₹)" error={errors.discount}>
-                    <Input type="number" min="0" step="1" value={opts.discount} placeholder={PLACEHOLDERS.AMOUNT} onChange={(e) => { setOpts((o) => ({ ...o, discount: Math.max(0, Number(e.target.value) || 0) })); clear('discount'); }} />
-                  </Field>
-                  <Field label="Notes" error={errors.notes} counter={{ value: form.notes.length, max: 1000 }}>
-                    <Input value={form.notes} maxLength={1000} placeholder={QUOTATION.NOTES_PLACEHOLDER} onChange={(e) => setField('notes', e.target.value)} />
-                  </Field>
-                </div>
+                <Field label="Notes" error={errors.notes} counter={{ value: form.notes.length, max: 1000 }}>
+                  <Input value={form.notes} maxLength={1000} placeholder={QUOTATION.NOTES_PLACEHOLDER} onChange={(e) => setField('notes', e.target.value)} />
+                </Field>
                 <Field label="Terms & conditions" error={errors.terms} counter={{ value: form.terms.length, max: QUOTATION.TERMS_MAX }}>
                   <Textarea rows={3} maxLength={QUOTATION.TERMS_MAX} value={form.terms} placeholder={QUOTATION.TERMS_PLACEHOLDER} onChange={(e) => setField('terms', e.target.value)} />
                 </Field>

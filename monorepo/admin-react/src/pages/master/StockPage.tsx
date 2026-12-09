@@ -12,7 +12,7 @@ import { useFormErrors } from '@/hooks/useFormErrors';
 import { emptyToNull, stockAdjustSchema, stockItemSchema } from '@/lib/validation';
 import { DISCOUNT_TYPES, LIMITS, PLACEHOLDERS, ROW_ACTIONS, STOCK } from '@/constants/ui';
 import { ROUTES } from '@/constants/routes';
-import { formatMoney, toNumber } from '@/lib/utils';
+import { discountLabel, formatMoney, toNumber } from '@/lib/utils';
 import type { StockItem } from '@/types';
 import { ActiveBadge, Badge, ConfirmDialog, Field, PageHeader, ReadOnlyFields } from '@/components/common';
 import { DataTable, RowActions, type Column } from '@/components/DataTable';
@@ -131,6 +131,15 @@ export default function StockPage() {
     { key: 'name', header: 'Stock Item', cell: (s) => <span className="font-semibold text-brand-navy">{s.name}</span> },
     { key: 'branch', header: 'Branch', cell: (s) => s.branch.name },
     { key: 'salePrice', header: 'Price', cell: (s) => <span className="num font-semibold">{formatMoney(s.salePrice)}</span> },
+    {
+      key: 'discount',
+      header: 'Discount',
+      cell: (s) => (
+        <span className={s.discountType && s.discountType !== 'NONE' ? 'num font-semibold text-brand-navy' : 'text-muted-foreground'}>
+          {discountLabel(s)}
+        </span>
+      ),
+    },
     { key: 'gst', header: 'GST', cell: (s) => `${toNumber(s.gstRate)}%` },
     {
       key: 'quantity',
