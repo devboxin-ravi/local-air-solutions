@@ -8,7 +8,7 @@ import { SearchSelect } from '@/components/Pickers';
 import { Field } from '@/components/common';
 import { Button, Input, NativeSelect } from '@/components/ui/primitives';
 import { PLACEHOLDERS, RUNNING_FT_QTY_MAX, STOCK, UNIT_TYPES } from '@/constants/ui';
-import { formatMoney, toNumber } from '@/lib/utils';
+import { cn, formatMoney, toNumber } from '@/lib/utils';
 import type { Service, StockItem, UnitType } from '@/types';
 
 export interface EditorLine {
@@ -171,98 +171,115 @@ export const LineItemsEditor = ({
           {errors.lines}
         </p>
       )}
-      {lines.map((l, i) => (
-        <div key={l.key} className="grid gap-3 rounded-xl border bg-slate-50/40 p-3.5 md:grid-cols-[1.4fr_2fr_80px_70px_120px_90px_40px] md:items-start">
-          <Field label={mode === 'purchase' ? 'Stock item (optional)' : 'Service / stock (optional)'}>
-            <SearchSelect id={`line-${l.key}-item`} noneLabel="Custom item" disabled={disabled} value={l.stockItemId ? -l.stockItemId : l.serviceId} options={options} onChange={(v) => pick(l.key, v)} />
-          </Field>
-          <Field label="Description" required error={lineError(i, 'description')}>
-            <Input value={l.description} maxLength={500} placeholder={mode === 'purchase' ? 'Item or charge (e.g. freight)' : 'What will be supplied or done'} onChange={(e) => update(l.key, { description: e.target.value })} />
-          </Field>
-          <Field label="Qty" required error={lineError(i, 'quantity')}>
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={l.unitType === 'RUNNING_FT' ? RUNNING_FT_QTY_MAX : QTY_MAX[mode]}
-              value={l.quantity}
-              placeholder={PLACEHOLDERS.QUANTITY}
-              onChange={(e) => {
-                const qty = Math.max(1, Math.floor(Number(e.target.value)) || 1);
-                const catalog = l.serviceId
-                  ? services.find((s) => s.id === l.serviceId)
-                  : l.stockItemId
-                    ? stockItems.find((s) => s.id === l.stockItemId)
-                    : undefined;
-                const discount =
-                  mode === 'sale' && catalog
-                    ? computeDiscount(qty, l.rate, catalog.discountType, catalog.discountValue)
-                    : l.discount;
-                update(l.key, { quantity: qty, ...(mode === 'sale' ? { discount } : {}) });
-              }}
-            />
-          </Field>
-          {mode === 'sale' && (
-            <Field label="Unit">
-              <NativeSelect value={l.unitType} onChange={(e) => update(l.key, { unitType: e.target.value as UnitType })}>
-                {UNIT_TYPES.map((u) => (
-                  <option key={u.value} value={u.value}>
-                    {u.label}
+      {lines.map((l, i) => {
+        const disc = mode === 'sale' && showDiscount(l);
+        return (
+          <div
+            key={l.key}
+            className={cn(
+              // Header-matching labels; one horizontal row (scroll on narrow widths instead of wrapping delete).
+              'flex flex-nowrap items-end gap-2 overflow-x-auto rounded-xl border bg-slate-50/40 p-3',
+              '[&_label]:font-display [&_label]:text-[12px] [&_label]:font-semibold [&_label]:tracking-tight [&_label]:text-brand-navy',
+            )}
+          >
+            <Field label={mode === 'purchase' ? 'Stock item' : 'Service / stock'} className="min-w-[160px] flex-[1.2] basis-[160px]">
+              <SearchSelect id={`line-${l.key}-item`} noneLabel="Custom item" disabled={disabled} value={l.stockItemId ? -l.stockItemId : l.serviceId} options={options} onChange={(v) => pick(l.key, v)} />
+            </Field>
+            <Field label="Description" required error={lineError(i, 'description')} className="min-w-[180px] flex-[1.6] basis-[180px]">
+              <Input value={l.description} maxLength={500} placeholder={mode === 'purchase' ? 'Item or charge (e.g. freight)' : 'What will be supplied or done'} onChange={(e) => update(l.key, { description: e.target.value })} />
+            </Field>
+            <Field label="Qty" required error={lineError(i, 'quantity')} className="w-16 shrink-0">
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={l.unitType === 'RUNNING_FT' ? RUNNING_FT_QTY_MAX : QTY_MAX[mode]}
+                value={l.quantity}
+                placeholder={PLACEHOLDERS.QUANTITY}
+                onChange={(e) => {
+                  const qty = Math.max(1, Math.floor(Number(e.target.value)) || 1);
+                  const catalog = l.serviceId
+                    ? services.find((s) => s.id === l.serviceId)
+                    : l.stockItemId
+                      ? stockItems.find((s) => s.id === l.stockItemId)
+                      : undefined;
+                  const discount =
+                    mode === 'sale' && catalog
+                      ? computeDiscount(qty, l.rate, catalog.discountType, catalog.discountValue)
+                      : l.discount;
+                  update(l.key, { quantity: qty, ...(mode === 'sale' ? { discount } : {}) });
+                }}
+              />
+            </Field>
+            {mode === 'sale' && (
+              <Field label="Unit" className="w-[5.75rem] shrink-0">
+                <NativeSelect value={l.unitType} onChange={(e) => update(l.key, { unitType: e.target.value as UnitType })}>
+                  {UNIT_TYPES.map((u) => (
+                    <option key={u.value} value={u.value}>
+                      {u.label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+            )}
+            <Field label="Rate (₹)" required error={lineError(i, 'rate')} className="w-[5.5rem] shrink-0">
+              <Input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step={mode === 'purchase' ? '0.01' : '1'}
+                value={l.rate}
+                placeholder={PLACEHOLDERS.AMOUNT}
+                onChange={(e) => {
+                  const rate = Math.max(0, Number(e.target.value) || 0);
+                  const catalog = l.serviceId
+                    ? services.find((s) => s.id === l.serviceId)
+                    : l.stockItemId
+                      ? stockItems.find((s) => s.id === l.stockItemId)
+                      : undefined;
+                  const discount =
+                    mode === 'sale' && catalog
+                      ? computeDiscount(l.quantity, rate, catalog.discountType, catalog.discountValue)
+                      : l.discount;
+                  update(l.key, { rate, ...(mode === 'sale' ? { discount } : {}) });
+                }}
+              />
+            </Field>
+            {disc && (
+              <Field label="Disc. (₹)" error={lineError(i, 'discount')} className="w-[4.75rem] shrink-0">
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step="1"
+                  value={l.discount}
+                  placeholder={PLACEHOLDERS.AMOUNT}
+                  onChange={(e) => update(l.key, { discount: Math.max(0, Number(e.target.value) || 0) })}
+                />
+              </Field>
+            )}
+            <Field label="GST %" className="w-[4.5rem] shrink-0">
+              <NativeSelect value={l.gstRate} onChange={(e) => update(l.key, { gstRate: Number(e.target.value) })}>
+                {STOCK.GST_RATES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}%
                   </option>
                 ))}
               </NativeSelect>
             </Field>
-          )}
-          <Field label="Rate (₹)" required error={lineError(i, 'rate')}>
-            <Input
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step={mode === 'purchase' ? '0.01' : '1'}
-              value={l.rate}
-              placeholder={PLACEHOLDERS.AMOUNT}
-              onChange={(e) => {
-                const rate = Math.max(0, Number(e.target.value) || 0);
-                const catalog = l.serviceId
-                  ? services.find((s) => s.id === l.serviceId)
-                  : l.stockItemId
-                    ? stockItems.find((s) => s.id === l.stockItemId)
-                    : undefined;
-                const discount =
-                  mode === 'sale' && catalog
-                    ? computeDiscount(l.quantity, rate, catalog.discountType, catalog.discountValue)
-                    : l.discount;
-                update(l.key, { rate, ...(mode === 'sale' ? { discount } : {}) });
-              }}
-            />
-          </Field>
-          {mode === 'sale' && showDiscount(l) && (
-            <Field label="Disc. (₹)" error={lineError(i, 'discount')}>
-              <Input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                step="1"
-                value={l.discount}
-                placeholder={PLACEHOLDERS.AMOUNT}
-                onChange={(e) => update(l.key, { discount: Math.max(0, Number(e.target.value) || 0) })}
-              />
-            </Field>
-          )}
-          <Field label="GST %">
-            <NativeSelect value={l.gstRate} onChange={(e) => update(l.key, { gstRate: Number(e.target.value) })}>
-              {STOCK.GST_RATES.map((r) => (
-                <option key={r} value={r}>
-                  {r}%
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Button variant="ghost" size="icon" className="md:mt-[26px]" aria-label="Remove line" disabled={disabled || lines.length === 1} onClick={() => onChange(lines.filter((x) => x.key !== l.key))}>
-            <Trash2 className="text-red-500" />
-          </Button>
-        </div>
-      ))}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="mb-0.5 h-9 w-9 shrink-0"
+              aria-label="Remove line"
+              disabled={disabled || lines.length === 1}
+              onClick={() => onChange(lines.filter((x) => x.key !== l.key))}
+            >
+              <Trash2 className="text-red-500" />
+            </Button>
+          </div>
+        );
+      })}
       <Button size="sm" variant="soft" disabled={disabled} onClick={() => onChange([...lines, blankLine()])}>
         <Plus /> Add line
       </Button>
