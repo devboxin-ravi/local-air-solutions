@@ -85,7 +85,7 @@ export default function QuotationDetailPage() {
           showBankDetails={q.showBankDetails}
         >
           {(q.subject || q.notes || q.terms) && (
-            <div className="mt-6 space-y-3 border-t pt-4 text-[13px] text-brand-blue/80">
+            <div className="mt-0 space-y-3 border border-t-0 border-brand-blue/15 p-4 text-[13px] text-brand-blue/80">
               {q.subject && (
                 <p>
                   <span className="font-semibold text-brand-blue">Subject: </span>

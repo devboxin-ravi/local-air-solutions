@@ -100,8 +100,8 @@ const BRAND = {
   soft: '#F4F8EC',
 };
 
-/** Relative logo paths checked under upload dir and the app working directory. */
-const LOGO_CANDIDATES = ['brand/logo.png', 'brand/logo.jpg', 'uploads/brand/logo.png', 'uploads/brand/logo.jpg'];
+/** Filenames looked up under each brand/upload root. */
+const LOGO_FILES = ['logo.png', 'logo.jpg'] as const;
 
 /** Header logo box on A4 bills (pt). Sized to match the on-screen quotation preview. */
 const BILL_LOGO = { x: 40, y: 22, maxW: 280, maxH: 92 } as const;
@@ -114,11 +114,21 @@ export interface ExportColumn {
 }
 
 export class DocumentService {
+  /**
+   * Resolves the brand logo for PDFs. Prefers the image-baked copy under dist/brand
+   * (survives empty UPLOAD_DIR volume mounts), then the upload dir.
+   */
   private logoPath(): string | null {
-    const roots = [path.resolve(config.upload.dir), path.resolve(process.cwd()), path.resolve(process.cwd(), 'uploads')];
-    for (const root of roots) {
-      for (const rel of LOGO_CANDIDATES) {
-        const p = path.resolve(root, rel);
+    const dirs = [
+      path.resolve(__dirname, '..', 'brand'), // dist/brand when running compiled API
+      path.resolve(process.cwd(), 'dist', 'brand'),
+      path.resolve(config.upload.dir, 'brand'),
+      path.resolve(process.cwd(), 'uploads', 'brand'),
+      path.resolve(config.upload.dir),
+    ];
+    for (const dir of dirs) {
+      for (const file of LOGO_FILES) {
+        const p = path.join(dir, file);
         if (fs.existsSync(p)) return p;
       }
     }
@@ -155,7 +165,7 @@ export class DocumentService {
           ]
         : [],
       notes: inv.notes,
-      footerNote: 'This is a computer-generated invoice and does not require a signature.',
+      footerNote: 'This is a system-generated document and does not require a signature.',
     });
   }
 
@@ -173,7 +183,7 @@ export class DocumentService {
       extraSections: q.subject ? [{ title: 'Subject', text: q.subject }] : [],
       notes: q.notes,
       terms: q.terms,
-      footerNote: 'This is a computer-generated quotation. Prices are valid until the date shown above.',
+      footerNote: 'This is a system-generated document. Prices are valid until the date shown above.',
     });
   }
 
@@ -311,92 +321,99 @@ export class DocumentService {
       });
       y += h;
     });
-    doc.moveTo(40, y).lineTo(40 + W, y).lineWidth(0.5).strokeColor(BRAND.line).stroke();
+    doc.moveTo(40, y).lineTo(40 + W, y).lineWidth(0.75).strokeColor(BRAND.blue).stroke();
 
-    // Totals
-    y += 12;
-    const tx = 40 + W - 220;
-    const row = (label: string, value: string, bold = false, color = BRAND.navy) => {
-      doc.font(bold ? 'Times-Bold' : 'Times-Roman').fontSize(bold ? 11 : 9.5).fillColor(BRAND.slate).text(label, tx, y, { width: 120 });
-      doc.fillColor(color).text(value, tx + 120, y, { width: 100, align: 'right' });
-      y += bold ? 20 : 16;
+    const footerTop = doc.page.height - 70;
+    const showBank = !!(bill.showBankDetails ?? snap.showBankDetails) && !!snap.bank;
+    const bank = snap.bank;
+    const bankGstin = (snap.branch?.gstin || snap.company?.gstin || '').trim();
+    const totalsWidth = 220;
+    const totalsX = 40 + W - totalsWidth;
+    const bankWidth = showBank ? W - totalsWidth - 12 : 0;
+    const blockTop = y + 10;
+
+    // Totals (right)
+    let totalsY = blockTop;
+    const totalRow = (label: string, value: string, bold = false, color = BRAND.navy) => {
+      doc.font(bold ? 'Times-Bold' : 'Times-Roman').fontSize(bold ? 11 : 9.5).fillColor(BRAND.slate).text(label, totalsX, totalsY, { width: 120 });
+      doc.fillColor(color).text(value, totalsX + 120, totalsY, { width: 100, align: 'right' });
+      totalsY += bold ? 18 : 15;
     };
-    row('Subtotal', `Rs. ${formatInrExact(bill.subtotal)}`);
-    if (moneyNumber(bill.discount) > 0) row(spec.discountLabel, `- Rs. ${formatInrExact(bill.discount)}`);
-    row('Taxable amount', `Rs. ${formatInrExact(bill.taxableAmount)}`);
+    totalRow('Subtotal', `Rs. ${formatInrExact(bill.subtotal)}`);
+    if (moneyNumber(bill.discount) > 0) totalRow(spec.discountLabel, `- Rs. ${formatInrExact(bill.discount)}`);
+    totalRow('Taxable amount', `Rs. ${formatInrExact(bill.taxableAmount)}`);
     if (bill.applyGst) {
-      if (bill.isInterState) row('IGST', `Rs. ${formatInrExact(bill.igst)}`);
+      if (bill.isInterState) totalRow('IGST', `Rs. ${formatInrExact(bill.igst)}`);
       else {
-        row('CGST', `Rs. ${formatInrExact(bill.cgst)}`);
-        row('SGST', `Rs. ${formatInrExact(bill.sgst)}`);
+        totalRow('CGST', `Rs. ${formatInrExact(bill.cgst)}`);
+        totalRow('SGST', `Rs. ${formatInrExact(bill.sgst)}`);
       }
     }
-    doc.moveTo(tx, y).lineTo(40 + W, y).lineWidth(1).strokeColor(BRAND.green).stroke();
-    y += 6;
-    if (moneyNumber(bill.roundOff) > 0) row('Round off', `+ Rs. ${formatInrExact(bill.roundOff)}`);
-    row('Grand Total', `Rs. ${formatInr(bill.grandTotal)}`, true, BRAND.blue);
+    doc.moveTo(totalsX, totalsY).lineTo(40 + W, totalsY).lineWidth(1).strokeColor(BRAND.green).stroke();
+    totalsY += 6;
+    if (moneyNumber(bill.roundOff) > 0) totalRow('Round off', `+ Rs. ${formatInrExact(bill.roundOff)}`);
+    totalRow('Grand Total', `Rs. ${formatInr(bill.grandTotal)}`, true, BRAND.blue);
     if (spec.payment) {
-      row('Amount paid', `Rs. ${formatInr(spec.payment.amountPaid)}`);
-      row('Balance due', `Rs. ${formatInr(spec.payment.balanceDue)}`, true, moneyNumber(spec.payment.balanceDue) > 0 ? '#C2410C' : BRAND.green);
+      totalRow('Amount paid', `Rs. ${formatInr(spec.payment.amountPaid)}`);
+      totalRow('Balance due', `Rs. ${formatInr(spec.payment.balanceDue)}`, true, moneyNumber(spec.payment.balanceDue) > 0 ? '#C2410C' : BRAND.green);
+    }
+
+    // Bank details (left of totals): QR + labeled fields
+    let bankY = blockTop;
+    if (showBank && bank && (bank.bankName || bank.accountNumber || bank.upiId || bank.ifsc)) {
+      doc.font('Times-Bold').fontSize(9).fillColor(BRAND.blue).text('Bank Details', 40, bankY);
+      bankY = doc.y + 4;
+      const qrSize = upiQr ? 70 : 0;
+      if (upiQr) doc.image(upiQr, 40, bankY, { width: qrSize, height: qrSize });
+      const textX = 40 + (upiQr ? qrSize + 10 : 0);
+      const textW = Math.max(80, bankWidth - (upiQr ? qrSize + 10 : 0));
+      const bankRows = [
+        ['Bank Name', bank.bankName],
+        ['Account Name', bank.accountName],
+        ['Account Number', bank.accountNumber],
+        ['IFSC Code', bank.ifsc],
+        ['Branch Name', bank.branch],
+        ['UPI ID', bank.upiId ? `${bank.upiId}${bank.upiPayeeName ? ` (${bank.upiPayeeName})` : ''}` : ''],
+        ['GSTIN', bankGstin],
+      ].filter(([, v]) => !!v);
+      let ty = bankY;
+      for (const [label, value] of bankRows) {
+        doc.font('Times-Roman').fontSize(8).fillColor(BRAND.blue).text(`${label}: ${value}`, textX, ty, { width: textW });
+        ty = doc.y + 1;
+      }
+      bankY = Math.max(ty, upiQr ? bankY + qrSize : ty);
     }
 
     if (spec.badge) {
       const color = spec.badge.good ? BRAND.green : '#C2410C';
-      doc.roundedRect(40, y - 60, 120, 26, 6).lineWidth(1.2).strokeColor(color).stroke();
-      doc.font('Times-Bold').fontSize(11).fillColor(color).text(spec.badge.label, 40, y - 52, { width: 120, align: 'center' });
+      const badgeY = Math.max(totalsY, bankY) + 4;
+      if (badgeY + 26 < footerTop) {
+        doc.roundedRect(totalsX, badgeY, 120, 22, 5).lineWidth(1.2).strokeColor(color).stroke();
+        doc.font('Times-Bold').fontSize(10).fillColor(color).text(spec.badge.label, totalsX, badgeY + 6, { width: 120, align: 'center' });
+        totalsY = badgeY + 26;
+      }
     }
 
-    const footerTop = doc.page.height - 70;
+    y = Math.max(totalsY, bankY) + 10;
+    doc.moveTo(40, y).lineTo(40 + W, y).lineWidth(0.5).strokeColor(BRAND.line).stroke();
+
     const section = (title: string, text: string) => {
       y += 8;
-      doc.font('Times-Bold').fontSize(9).fillColor(BRAND.slate).text(title, 40, y);
-      // Sections never run into the footer (keeps the bill on one page).
+      doc.font('Times-Bold').fontSize(9).fillColor(BRAND.blue).text(title, 40, y);
       const textTop = doc.y + 2;
       const room = footerTop - 8 - textTop;
-      if (room > 10) doc.font('Times-Roman').fillColor(BRAND.navy).text(text, 40, textTop, { width: W, height: room, ellipsis: true });
+      if (room > 10) doc.font('Times-Roman').fillColor(BRAND.blue).text(text, 40, textTop, { width: W, height: room, ellipsis: true });
       y = doc.y;
     };
     for (const s of spec.extraSections ?? []) section(s.title, s.text);
     if (spec.notes) section('Notes', spec.notes);
     if (spec.terms) section('Terms & conditions', spec.terms);
 
-    const showBank = (bill.showBankDetails ?? snap.showBankDetails) && snap.bank;
-    const bank = snap.bank;
-    if (showBank && bank && (bank.bankName || bank.accountNumber || bank.upiId || bank.ifsc)) {
-      const bankLines = [
-        bank.bankName ? `Bank: ${bank.bankName}` : '',
-        bank.accountName ? `A/c name: ${bank.accountName}` : '',
-        bank.accountNumber ? `A/c no.: ${bank.accountNumber}` : '',
-        bank.ifsc ? `IFSC: ${bank.ifsc}` : '',
-        bank.branch ? `Branch: ${bank.branch}` : '',
-        bank.upiId ? `UPI: ${bank.upiId}${bank.upiPayeeName ? ` (${bank.upiPayeeName})` : ''}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n');
-      if (bankLines) {
-        const qrSize = 72;
-        const textWidth = upiQr ? W - qrSize - 16 : W;
-        y += 8;
-        doc.font('Times-Bold').fontSize(9).fillColor(BRAND.blue).text('Bank details', 40, y);
-        const textTop = doc.y + 2;
-        const room = footerTop - 8 - textTop;
-        if (room > 10) {
-          doc.font('Times-Roman').fillColor(BRAND.blue).text(bankLines, 40, textTop, { width: textWidth, height: room, ellipsis: true });
-          if (upiQr) {
-            const qrY = Math.min(textTop, footerTop - qrSize - 4);
-            doc.image(upiQr, 40 + W - qrSize, qrY, { width: qrSize, height: qrSize });
-          }
-        }
-        y = Math.max(doc.y, upiQr ? textTop + qrSize : doc.y);
-      }
-    }
-
-    // Footer
-    // The footer sits inside the bottom margin on purpose; without this PDFKit starts an empty extra page.
+    // Footer — system-generated notice
     doc.page.margins.bottom = 0;
     doc.moveTo(40, footerTop).lineTo(40 + W, footerTop).lineWidth(0.5).strokeColor(BRAND.line).stroke();
-    doc.font('Helvetica-Oblique').fontSize(9).fillColor(BRAND.green).text(company.tagline || 'Cool Comfort Care', 40, footerTop + 10, { width: W, align: 'center' });
-    doc.font('Times-Roman').fontSize(8).fillColor(BRAND.slate).text(spec.footerNote, 40, footerTop + 24, { width: W, align: 'center' });
+    doc.font('Helvetica-Oblique').fontSize(9).fillColor(BRAND.green).text(company.tagline || 'Cool Comfort Care', 40, footerTop + 8, { width: W, align: 'center' });
+    doc.font('Times-Roman').fontSize(8).fillColor(BRAND.blue).text(spec.footerNote || 'This is a system-generated document and does not require a signature.', 40, footerTop + 22, { width: W, align: 'center' });
 
     doc.end();
     return done;
