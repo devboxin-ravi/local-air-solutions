@@ -239,7 +239,7 @@ export class DocumentService {
     let y = Math.max(doc.y, top + 86) + 16;
     const showDisc = bill.items.some((it) => moneyNumber(it.discount) > 0);
     const showGstCol = bill.applyGst;
-    const unitLabels = snap.unitLabels ?? { PCS: 'Pcs', RUNNING_FT: 'Running Ft' };
+    const unitLabels = snap.unitLabels ?? { PCS: 'Pcs', SQFT: 'Sqft', RUNNING_FT: 'Running Ft' };
     const fixed = 22 + 48 + 55 + 70 + (showDisc ? 55 : 0) + (showGstCol ? 45 : 0) + 75;
     const cols = [
       { h: '#', w: 22, a: 'left' as const, key: '#' },

@@ -84,11 +84,13 @@ export const DocumentNumberDefaults = {
 /** Line quantity unit on quotations / invoices. */
 export const LineUnitTypes = {
   PCS: 'PCS',
+  SQFT: 'SQFT',
   RUNNING_FT: 'RUNNING_FT',
 } as const;
-export const LINE_UNIT_TYPE_VALUES = ['PCS', 'RUNNING_FT'] as const;
+export const LINE_UNIT_TYPE_VALUES = ['PCS', 'SQFT', 'RUNNING_FT'] as const;
 export const LINE_UNIT_LABELS: Record<(typeof LINE_UNIT_TYPE_VALUES)[number], string> = {
   PCS: 'Pcs',
+  SQFT: 'Sqft',
   RUNNING_FT: 'Running Ft',
 };
 
@@ -213,6 +215,6 @@ export const AuditActions = {
 
 /** Stock (spare parts / material) rules. */
 export const StockRules = {
-  UNITS: ['PCS', 'MTR', 'KG', 'LTR', 'SET', 'BOX'],
+  UNITS: ['PCS', 'MTR', 'KG', 'LTR', 'SET', 'BOX', 'SQFT', 'RUNNING_FT'],
   MAX_QUANTITY: 1_000_000,
 } as const;

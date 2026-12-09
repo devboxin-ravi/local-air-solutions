@@ -682,15 +682,27 @@ export const DISCOUNT_TYPES = [
 /** Unit types for line items in quotations and invoices. */
 export const UNIT_TYPES = [
   { value: 'PCS', label: 'Pcs' },
+  { value: 'SQFT', label: 'Sqft' },
   { value: 'RUNNING_FT', label: 'Running Ft' },
 ] as const;
 
-/** Maximum quantity allowed when unit type is Running Ft. */
+/** Maximum quantity allowed when unit type is Running Ft or Sqft. */
 export const RUNNING_FT_QTY_MAX = 100_000;
 
 /** Stock items (units mirror the backend StockRules). */
 export const STOCK = {
-  UNITS: ['PCS', 'MTR', 'KG', 'LTR', 'SET', 'BOX'],
+  UNITS: ['PCS', 'MTR', 'KG', 'LTR', 'SET', 'BOX', 'SQFT', 'RUNNING_FT'] as const,
+  /** Friendly labels for the stock unit dropdown. */
+  UNIT_LABELS: {
+    PCS: 'PCS',
+    MTR: 'MTR',
+    KG: 'KG',
+    LTR: 'LTR',
+    SET: 'SET',
+    BOX: 'BOX',
+    SQFT: 'Sqft',
+    RUNNING_FT: 'Running Ft',
+  } as const,
   GST_RATES: [0, 5, 12, 18, 28],
   DEFAULT_GST_RATE: 18,
   EDIT_QUANTITY_HINT: 'Change it with + / − in the list',

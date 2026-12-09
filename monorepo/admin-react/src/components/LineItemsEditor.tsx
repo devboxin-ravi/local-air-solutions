@@ -123,8 +123,13 @@ export const LineItemsEditor = ({
     if (item) {
       const rate = toNumber(mode === 'purchase' ? item.purchasePrice ?? 0 : item.salePrice);
       const discount = mode === 'sale' ? computeDiscount(qty, rate, item.discountType, item.discountValue) : 0;
-      // Map stock unit RUNNING to RUNNING_FT, everything else to PCS
-      const unitType: UnitType = item.unit === 'RUNNING' ? 'RUNNING_FT' : 'PCS';
+      // Carry stock unit onto the line when it matches a bill unit type.
+      const unitType: UnitType =
+        item.unit === 'RUNNING_FT' || item.unit === 'RUNNING'
+          ? 'RUNNING_FT'
+          : item.unit === 'SQFT'
+            ? 'SQFT'
+            : 'PCS';
       update(key, {
         serviceId: null,
         stockItemId: item.id,
@@ -193,7 +198,7 @@ export const LineItemsEditor = ({
                 type="number"
                 inputMode="numeric"
                 min={1}
-                max={l.unitType === 'RUNNING_FT' ? RUNNING_FT_QTY_MAX : QTY_MAX[mode]}
+                max={l.unitType === 'RUNNING_FT' || l.unitType === 'SQFT' ? RUNNING_FT_QTY_MAX : QTY_MAX[mode]}
                 value={l.quantity}
                 placeholder={PLACEHOLDERS.QUANTITY}
                 onChange={(e) => {
