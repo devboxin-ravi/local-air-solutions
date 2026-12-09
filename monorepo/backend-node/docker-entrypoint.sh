@@ -4,6 +4,20 @@ set -e
 
 echo "[entrypoint] NODE_ENV=${NODE_ENV:-} PORT=${PORT:-} RUN_MIGRATIONS=${RUN_MIGRATIONS:-true} RUN_SEED=${RUN_SEED:-true}"
 
+# Persistent UPLOAD_DIR volumes often start empty and hide image-baked brand files.
+# Restore the packaged logo so quotation / invoice PDFs always have branding.
+UPLOAD_ROOT="${UPLOAD_DIR:-uploads}"
+PACKAGED_BRAND="/app/dist/brand"
+mkdir -p "${UPLOAD_ROOT}/brand"
+if [ -f "${PACKAGED_BRAND}/logo.png" ]; then
+  if [ ! -f "${UPLOAD_ROOT}/brand/logo.png" ]; then
+    echo "[entrypoint] Restoring brand logo into ${UPLOAD_ROOT}/brand"
+    cp -a "${PACKAGED_BRAND}/." "${UPLOAD_ROOT}/brand/"
+  fi
+else
+  echo "[entrypoint] WARN: packaged brand logo missing at ${PACKAGED_BRAND}/logo.png"
+fi
+
 if [ -z "${DATABASE_URL:-}" ]; then
   echo "[entrypoint] ERROR: DATABASE_URL is not set" >&2
   exit 1

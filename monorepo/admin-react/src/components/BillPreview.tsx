@@ -18,6 +18,13 @@ export interface BillSnapshot {
   bank?: BankDetails | null;
 }
 
+const bankField = (label: string, value?: string | null) =>
+  value ? (
+    <p key={label} className="text-[12.5px] text-brand-blue/90">
+      <span className="font-semibold text-brand-blue">{label}:</span> {value}
+    </p>
+  ) : null;
+
 export const BillPreview = ({
   heading,
   subheading,
@@ -37,12 +44,22 @@ export const BillPreview = ({
   items: InvoiceItem[];
   totals: BillTotals;
   showBankDetails?: boolean;
-  /** Shown under the totals (notes, terms…). */
+  /** Notes / terms — rendered below bank + totals. */
   children?: React.ReactNode;
 }) => {
   const snap = snapshot;
+  const bank = snap.bank;
   const hasDiscount = items.some((it) => toNumber(it.discount) > 0);
   const unitLabel = (unitType?: string) => UNIT_TYPES.find((u) => u.value === unitType)?.label ?? unitType ?? '—';
+  const accountName = bank?.accountName || bank?.bankAccountName || null;
+  const accountNumber = bank?.accountNumber || bank?.bankAccountNumber || null;
+  const ifsc = bank?.ifsc || bank?.bankIfsc || null;
+  const branchName = bank?.branch || bank?.bankBranch || null;
+  const gstin = snap.branch?.gstin || snap.company?.gstin || null;
+  const showBank =
+    !!showBankDetails &&
+    !!bank &&
+    !!(bank.bankName || accountNumber || bank.upiId || ifsc || accountName);
 
   return (
     <Card className="overflow-hidden">
@@ -63,9 +80,9 @@ export const BillPreview = ({
             {(snap.company?.address || snap.branch?.address) && <p className="whitespace-pre-line text-brand-blue/80">{snap.company?.address || snap.branch?.address}</p>}
             {snap.branch?.name && <p className="text-brand-blue/80">Branch: {snap.branch.name}</p>}
             {(snap.company?.phone || snap.branch?.phone || snap.company?.email) && <p className="text-brand-blue/80">{[snap.company?.phone || snap.branch?.phone, snap.company?.email].filter(Boolean).join(' · ')}</p>}
-            {(snap.branch?.gstin || snap.company?.gstin) && (
+            {gstin && (
               <p className="text-brand-blue/80">
-                GSTIN: {snap.branch?.gstin || snap.company?.gstin}
+                GSTIN: {gstin}
                 {!snap.branch?.gstin && snap.company?.stateCode ? ` · State code: ${snap.company.stateCode}` : ''}
               </p>
             )}
@@ -79,23 +96,24 @@ export const BillPreview = ({
             <p className="text-brand-blue/80">{snap.customer?.address}</p>
           </div>
         </div>
-        <div className="scrollbar-thin mt-8 overflow-x-auto">
+
+        <div className="scrollbar-thin mt-8 overflow-x-auto rounded-lg border border-brand-blue/15">
           <table className="w-full min-w-[560px] text-[13px]">
             <thead>
               <tr className="bg-brand-blue text-left text-[11.5px] font-semibold uppercase tracking-wide text-white">
-                <th className={cn('rounded-l-lg px-3 py-2.5', SERIAL_COLUMN.CLASS)}>{SERIAL_COLUMN.HEADER}</th>
+                <th className={cn('px-3 py-2.5', SERIAL_COLUMN.CLASS)}>{SERIAL_COLUMN.HEADER}</th>
                 <th className="px-3 py-2.5">Item</th>
                 <th className="px-3 py-2.5 text-right">Qty</th>
                 <th className="px-3 py-2.5 text-right">Unit</th>
                 <th className="px-3 py-2.5 text-right">Rate</th>
                 {hasDiscount && <th className="px-3 py-2.5 text-right">Disc.</th>}
                 {totals.applyGst && <th className="px-3 py-2.5 text-right">GST%</th>}
-                <th className="rounded-r-lg px-3 py-2.5 text-right">Amount</th>
+                <th className="px-3 py-2.5 text-right">Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y divide-brand-blue/10">
               {items.map((it, index) => (
-                <tr key={it.id}>
+                <tr key={it.id} className="bg-white even:bg-brand-blue-50/30">
                   <td className={cn('px-3 py-3', SERIAL_COLUMN.CLASS, SERIAL_COLUMN.CELL_TEXT)}>{serialNumber(index)}</td>
                   <td className="px-3 py-3 font-medium text-brand-blue">{it.description}</td>
                   <td className="num px-3 py-3 text-right">{it.quantity}</td>
@@ -109,60 +127,74 @@ export const BillPreview = ({
             </tbody>
           </table>
         </div>
-        <div className="mt-6 flex justify-end">
-          <TotalsSummary
-            className="w-full max-w-xs"
-            totals={{
-              subtotal: toNumber(totals.subtotal),
-              discount: toNumber(totals.discount),
-              taxableAmount: toNumber(totals.taxableAmount),
-              cgst: toNumber(totals.cgst),
-              sgst: toNumber(totals.sgst),
-              igst: toNumber(totals.igst),
-              gstTotal: toNumber(totals.gstTotal),
-              roundOff: toNumber(totals.roundOff),
-              grandTotal: toNumber(totals.grandTotal),
-            }}
-            applyGst={totals.applyGst}
-            isInterState={totals.isInterState}
-          />
-        </div>
-        {children}
-        {showBankDetails && snap.bank && (snap.bank.accountNumber || snap.bank.bankAccountNumber || snap.bank.upiId || snap.bank.ifsc || snap.bank.bankIfsc) && (
-          <div className="mt-6 flex flex-col gap-4 rounded-xl border border-brand-green-200 bg-brand-green-50/40 p-4 text-[13px] sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 space-y-1">
-              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-brand-blue">Bank / Payment Details</p>
-              {(snap.bank.accountName || snap.bank.bankAccountName) && (
-                <p className="text-brand-blue/80">
-                  <span className="font-medium text-brand-blue">Account name:</span> {snap.bank.accountName || snap.bank.bankAccountName}
-                </p>
-              )}
-              {snap.bank.bankName && (
-                <p className="text-brand-blue/80">
-                  <span className="font-medium text-brand-blue">Bank:</span> {snap.bank.bankName}
-                  {(snap.bank.branch || snap.bank.bankBranch) ? ` · ${snap.bank.branch || snap.bank.bankBranch}` : ''}
-                </p>
-              )}
-              {(snap.bank.accountNumber || snap.bank.bankAccountNumber) && (
-                <p className="text-brand-blue/80">
-                  <span className="font-medium text-brand-blue">Account no.:</span> {snap.bank.accountNumber || snap.bank.bankAccountNumber}
-                </p>
-              )}
-              {(snap.bank.ifsc || snap.bank.bankIfsc) && (
-                <p className="text-brand-blue/80">
-                  <span className="font-medium text-brand-blue">IFSC:</span> {snap.bank.ifsc || snap.bank.bankIfsc}
-                </p>
-              )}
-              {snap.bank.upiId && (
-                <p className="text-brand-blue/80">
-                  <span className="font-medium text-brand-blue">UPI:</span> {snap.bank.upiId}
-                  {snap.bank.upiPayeeName ? ` (${snap.bank.upiPayeeName})` : ''}
-                </p>
-              )}
+
+        {/* Bank (left) + totals (right) fill the space under the items table */}
+        {showBank && bank ? (
+          <div className="grid gap-0 border border-t-0 border-brand-blue/15 lg:grid-cols-[1fr_280px]">
+            <div className="border-b border-brand-blue/15 p-4 lg:border-b-0 lg:border-r">
+              <p className="mb-3 text-[12px] font-bold uppercase tracking-wider text-brand-blue">Bank Details</p>
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                {bank.upiId && (
+                  <div className="shrink-0 rounded-md border border-brand-blue/20 bg-white p-1.5">
+                    <UpiQrCode upiId={bank.upiId} payeeName={bank.upiPayeeName} size={120} className="!p-0" />
+                  </div>
+                )}
+                <div className="min-w-0 space-y-1">
+                  {bankField('Bank Name', bank.bankName)}
+                  {bankField('Account Name', accountName)}
+                  {bankField('Account Number', accountNumber)}
+                  {bankField('IFSC Code', ifsc)}
+                  {bankField('Branch Name', branchName)}
+                  {bankField('UPI ID', bank.upiId ? `${bank.upiId}${bank.upiPayeeName ? ` (${bank.upiPayeeName})` : ''}` : null)}
+                  {bankField('GSTIN', gstin)}
+                </div>
+              </div>
             </div>
-            {snap.bank.upiId && <UpiQrCode upiId={snap.bank.upiId} payeeName={snap.bank.upiPayeeName} size={128} className="shrink-0 self-center sm:self-start" />}
+            <div className="p-4">
+              <TotalsSummary
+                className="w-full"
+                totals={{
+                  subtotal: toNumber(totals.subtotal),
+                  discount: toNumber(totals.discount),
+                  taxableAmount: toNumber(totals.taxableAmount),
+                  cgst: toNumber(totals.cgst),
+                  sgst: toNumber(totals.sgst),
+                  igst: toNumber(totals.igst),
+                  gstTotal: toNumber(totals.gstTotal),
+                  roundOff: toNumber(totals.roundOff),
+                  grandTotal: toNumber(totals.grandTotal),
+                }}
+                applyGst={totals.applyGst}
+                isInterState={totals.isInterState}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="mt-0 flex justify-end border border-t-0 border-brand-blue/15 p-4">
+            <TotalsSummary
+              className="w-full max-w-xs"
+              totals={{
+                subtotal: toNumber(totals.subtotal),
+                discount: toNumber(totals.discount),
+                taxableAmount: toNumber(totals.taxableAmount),
+                cgst: toNumber(totals.cgst),
+                sgst: toNumber(totals.sgst),
+                igst: toNumber(totals.igst),
+                gstTotal: toNumber(totals.gstTotal),
+                roundOff: toNumber(totals.roundOff),
+                grandTotal: toNumber(totals.grandTotal),
+              }}
+              applyGst={totals.applyGst}
+              isInterState={totals.isInterState}
+            />
           </div>
         )}
+
+        {children}
+
+        <p className="mt-8 border-t border-brand-blue/10 pt-3 text-center text-[11px] text-brand-blue/70">
+          This is a system-generated document and does not require a signature.
+        </p>
       </div>
     </Card>
   );
