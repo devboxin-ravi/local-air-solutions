@@ -54,6 +54,8 @@ export class CatalogService {
       pricingType: s.pricingType,
       basePrice: moneyNumber(s.basePrice),
       effectivePrice: moneyNumber(branchPrice?.price ?? s.basePrice),
+      discountType: s.discountType,
+      discountValue: moneyNumber(s.discountValue),
       gstApplicable: s.gstApplicable,
       gstRate: moneyNumber(s.gstRate),
       reminderEligible: s.reminderEligible,

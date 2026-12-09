@@ -11,7 +11,7 @@ import { useColumnResize, type ColumnResize } from '@/hooks/useColumnResize';
 import type { PageMeta } from '@/types';
 import { Button, Card, Checkbox, NativeSelect } from './ui/primitives';
 import { EmptyState, ErrorState } from './common';
-import { Dialog, DialogBody, DialogContent, DialogHeader } from './ui/overlays';
+import { Dialog, DialogBody, DialogContent, DialogHeader, Tooltip } from './ui/overlays';
 
 export interface Column<T> {
   key: string;
@@ -91,9 +91,11 @@ export const RowActions = ({
       {items
         .filter((i) => i.onClick)
         .map((i) => (
-          <Button key={i.key} type="button" variant="ghost" size="icon-sm" aria-label={i.label} title={i.label} onClick={i.onClick}>
-            {i.icon}
-          </Button>
+          <Tooltip key={i.key} content={i.label} side="top" delayDuration={0}>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={i.label} onClick={i.onClick}>
+              {i.icon}
+            </Button>
+          </Tooltip>
         ))}
     </div>
   );
