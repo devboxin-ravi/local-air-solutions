@@ -691,17 +691,17 @@ export const RUNNING_FT_QTY_MAX = 100_000;
 
 /** Stock items (units mirror the backend StockRules). */
 export const STOCK = {
-  UNITS: ['PCS', 'MTR', 'KG', 'LTR', 'SET', 'BOX', 'SQFT', 'RUNNING_FT'] as const,
+  UNITS: ['SQFT', 'RUNNING_FT', 'PCS', 'MTR', 'KG', 'LTR', 'SET', 'BOX'] as const,
   /** Friendly labels for the stock unit dropdown. */
   UNIT_LABELS: {
+    SQFT: 'Sqft',
+    RUNNING_FT: 'Running Ft',
     PCS: 'PCS',
     MTR: 'MTR',
     KG: 'KG',
     LTR: 'LTR',
     SET: 'SET',
     BOX: 'BOX',
-    SQFT: 'Sqft',
-    RUNNING_FT: 'Running Ft',
   } as const,
   GST_RATES: [0, 5, 12, 18, 28],
   DEFAULT_GST_RATE: 18,
