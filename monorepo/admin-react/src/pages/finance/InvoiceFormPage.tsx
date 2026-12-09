@@ -86,7 +86,16 @@ export default function InvoiceFormPage() {
   const { data: branches } = useBranches({ activeOnly: true });
   // Services offered in (and priced for) the invoice's branch.
   const { data: services } = useServiceLookup(branchId === '' ? undefined : branchId);
-  const { data: stockItems } = useStockLookup(branchId === '' ? undefined : branchId);
+  // Stock is branch-wise — lookup stays idle until a branch is chosen.
+  const { data: stockItems, isFetching: stockLoading } = useStockLookup(branchId === '' ? undefined : branchId);
+
+  // Preselect branch (header scope, or the only active branch) so stock items can load.
+  const onlyBranchId = branches?.length === 1 ? branches[0].id : undefined;
+  useEffect(() => {
+    if (isDraft) return;
+    const fallback = scopeBranchId ?? onlyBranchId;
+    if (fallback) setBranchId((b) => (b === '' ? fallback : b));
+  }, [isDraft, scopeBranchId, onlyBranchId]);
   const [lines, setLines] = useState<Line[]>([blank()]);
   const [opts, setOpts] = useState<InvoiceOptionsValue>({
     applyGst: true,
@@ -212,7 +221,7 @@ export default function InvoiceFormPage() {
                     />
                   )}
                 </Field>
-                <Field label="Branch" required error={errors.branchId} htmlFor="invoice-branch">
+                <Field label="Branch" required error={errors.branchId} htmlFor="invoice-branch" hint="Stock items load for the selected branch">
                   <NativeSelect searchable
                     id="invoice-branch"
                     value={branchId}
@@ -257,6 +266,14 @@ export default function InvoiceFormPage() {
                         id={`invoice-line-${l.key}-item`}
                         noneLabel="Custom item"
                         disabled={!canEdit}
+                        loading={!!branchId && stockLoading}
+                        emptyText={
+                          branchId === ''
+                            ? 'Select a branch above to load stock items'
+                            : stockItems?.length
+                              ? 'No matches'
+                              : 'No active stock items in this branch'
+                        }
                         value={l.stockItemId ? -l.stockItemId : l.serviceId}
                         options={[
                           ...(services ?? []).map((s) => ({
