@@ -110,6 +110,9 @@ export interface Product {
   isActive: boolean;
 }
 
+export type DiscountType = 'NONE' | 'PERCENTAGE' | 'FIXED';
+export type UnitType = 'PCS' | 'RUNNING_FT';
+
 export interface StockItem {
   id: number;
   branchId: number;
@@ -123,6 +126,8 @@ export interface StockItem {
   lowStockLevel: number;
   /** Rate of the latest purchase bill. */
   purchasePrice?: Money;
+  discountType?: DiscountType;
+  discountValue?: Money;
   isActive: boolean;
   branch: { id: number; name: string };
 }
@@ -163,6 +168,8 @@ export interface Service {
   skills: Ref[];
   branches: Ref[];
   branchPrices: Array<{ branchId: number; price: number }>;
+  discountType?: DiscountType;
+  discountValue?: Money;
 }
 
 export interface Address {
@@ -378,6 +385,7 @@ export interface InvoiceItem {
   discount: Money;
   gstRate: Money;
   amount: Money;
+  unitType?: UnitType;
 }
 
 export interface Invoice {
@@ -406,6 +414,7 @@ export interface Invoice {
   balanceDue: Money;
   status: string;
   isFreeService: boolean;
+  showBankDetails?: boolean;
   branch: Ref;
   booking?: { id: number; bookingNumber: string; assignments?: Array<{ staff: { user: { name: string } } }> } | null;
   amcContract?: { id: number; amcNumber: string } | null;
@@ -795,10 +804,33 @@ export interface Quotation extends BillTotals {
   notes: string | null;
   terms: string | null;
   invoiceId: number | null;
+  showBankDetails?: boolean;
   createdAt: string;
   customer: { id: number; fullName: string; mobile: string; customerCode: string; email?: string | null };
   branch: Ref;
   invoice?: { id: number; invoiceNumber: string; status?: string } | null;
   items?: InvoiceItem[];
   snapshot?: unknown;
+}
+
+/** Bank details stored in company settings and snapshotted on bills. */
+export interface BankDetails {
+  bankName?: string | null;
+  bankAccountName?: string | null;
+  bankAccountNumber?: string | null;
+  bankIfsc?: string | null;
+  bankBranch?: string | null;
+  upiQrCodeUrl?: string | null;
+}
+
+/** Document numbering settings. */
+export interface DocumentSettings {
+  quotationPrefix?: string | null;
+  quotationSeparator?: '/' | '-' | '_';
+  quotationPadLength?: number;
+  invoicePrefix?: string | null;
+  invoiceSeparator?: '/' | '-' | '_';
+  invoicePadLength?: number;
+  showBankOnQuotationDefault?: boolean;
+  showBankOnInvoiceDefault?: boolean;
 }

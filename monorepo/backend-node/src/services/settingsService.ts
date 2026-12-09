@@ -54,6 +54,23 @@ export interface PaymentSettings {
   defaultUpiAccount: number;
   upiChargePercent: number;
   razorpayChargePercent: number;
+  bankName: string;
+  bankAccountName: string;
+  bankAccountNumber: string;
+  bankIfsc: string;
+  bankBranch: string;
+  upiQrCodeUrl: string;
+}
+
+export interface DocumentSettings {
+  quotationPrefix: string;
+  quotationSeparator: string;
+  quotationPadLength: number;
+  invoicePrefix: string;
+  invoiceSeparator: string;
+  invoicePadLength: number;
+  showBankOnQuotationDefault: boolean;
+  showBankOnInvoiceDefault: boolean;
 }
 
 export interface UpiAccount {
@@ -172,6 +189,7 @@ export class SettingsService {
   company = (db?: Db) => this.get<CompanySettings>(SettingKeys.COMPANY, db);
   gst = (db?: Db) => this.get<GstSettings>(SettingKeys.GST, db);
   payment = (db?: Db) => this.get<PaymentSettings>(SettingKeys.PAYMENT, db);
+  documents = (db?: Db) => this.get<DocumentSettings>(SettingKeys.DOCUMENTS, db);
   reminder = (db?: Db) => this.get<ReminderSettings>(SettingKeys.REMINDER, db);
   general = (db?: Db) => this.get<GeneralSettings>(SettingKeys.GENERAL, db);
   workingHours = (db?: Db) => this.get<WorkingHoursSettings>(SettingKeys.WORKING_HOURS, db);

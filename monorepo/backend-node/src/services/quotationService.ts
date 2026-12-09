@@ -5,12 +5,12 @@
  */
 
 import { Prisma, QuotationStatus } from '@prisma/client';
-import { AuditActions, ErrorMessages, NumberPrefixes, QuotationRules } from '../constants';
+import { AuditActions, DocumentNumberDefaults, ErrorMessages, LINE_UNIT_LABELS, NumberPrefixes, QuotationRules } from '../constants';
 import { QuotationRepository } from '../repositories/quotationRepository';
 import { Db, nextSequence, runInTransaction } from '../repositories/db';
 import type { AuthUser, InvoiceLineInput, RequestMeta } from '../models';
 import { BusinessRuleError, NotFoundError } from '../utils/errors';
-import { addDays, formatDocNumber, moneyNumber, parseDateOnly, round2, todayIst, toDateOnlyString, toPageMeta, toPageParams } from '../utils/helpers';
+import { addDays, catalogLineDiscount, formatConfigurableDocNumber, moneyNumber, parseDateOnly, round2, todayIst, toDateOnlyString, toPageMeta, toPageParams } from '../utils/helpers';
 import { assertBranchAccess, resolveBranchScope } from './accessControl';
 import { calculateInvoice, InvoiceService } from './invoiceService';
 import { SettingsService } from './settingsService';
@@ -20,6 +20,7 @@ export interface QuotationContent {
   applyGst: boolean;
   isInterState: boolean;
   discount: number;
+  showBankDetails?: boolean;
   lines: InvoiceLineInput[];
   quotationDate?: string | null;
   validUntil?: string | null;
@@ -86,12 +87,32 @@ export class QuotationService {
     return { quotationDate, validUntil };
   }
 
+  private async withCatalogDiscounts(tx: Db, lines: InvoiceLineInput[]): Promise<InvoiceLineInput[]> {
+    const serviceIds = [...new Set(lines.map((l) => l.serviceId).filter((id): id is number => !!id))];
+    const stockIds = [...new Set(lines.map((l) => l.stockItemId).filter((id): id is number => !!id))];
+    const [services, stock] = await Promise.all([
+      serviceIds.length ? tx.service.findMany({ where: { id: { in: serviceIds } }, select: { id: true, discountType: true, discountValue: true } }) : Promise.resolve([]),
+      stockIds.length ? tx.stockItem.findMany({ where: { id: { in: stockIds } }, select: { id: true, discountType: true, discountValue: true } }) : Promise.resolve([]),
+    ]);
+    const byService = new Map(services.map((s) => [s.id, s]));
+    const byStock = new Map(stock.map((s) => [s.id, s]));
+    return lines.map((l) => {
+      if ((l.discount ?? 0) > 0) return { ...l, unitType: l.unitType ?? 'PCS' };
+      const cat = l.serviceId ? byService.get(l.serviceId) : l.stockItemId ? byStock.get(l.stockItemId) : undefined;
+      const discount = cat ? catalogLineDiscount(l.quantity, l.rate, cat.discountType, moneyNumber(cat.discountValue)) : 0;
+      return { ...l, unitType: l.unitType ?? 'PCS', discount };
+    });
+  }
+
   /** Totals, columns and item rows shared by create and update. */
   private async priced(tx: Db, input: QuotationContent) {
     const gst = await this.settings.gst(tx);
+    const docs = await this.settings.documents(tx);
     const applyGst = input.applyGst && gst.enabled;
-    const totals = calculateInvoice(input.lines, { applyGst, isInterState: input.isInterState, discount: input.discount, isFreeService: false });
-    const hsn = await this.stock.hsnCodes(tx, input.lines);
+    const lines = await this.withCatalogDiscounts(tx, input.lines);
+    const totals = calculateInvoice(lines, { applyGst, isInterState: input.isInterState, discount: input.discount, isFreeService: false });
+    const hsn = await this.stock.hsnCodes(tx, lines);
+    const showBankDetails = input.showBankDetails ?? docs.showBankOnQuotationDefault ?? true;
     const columns = {
       subtotal: totals.subtotal,
       discount: totals.discount,
@@ -107,6 +128,7 @@ export class QuotationService {
       subject: input.subject ?? null,
       notes: input.notes ?? null,
       terms: input.terms ?? null,
+      showBankDetails,
     };
     const items = totals.lines.map((l) => ({
       serviceId: l.serviceId ?? null,
@@ -114,22 +136,36 @@ export class QuotationService {
       description: l.description,
       hsnSac: (l.stockItemId ? hsn.get(l.stockItemId) : null) ?? gst.sacCode,
       quantity: l.quantity,
+      unitType: l.unitType ?? 'PCS',
       rate: round2(l.rate),
       discount: round2(l.discount),
       gstRate: round2(l.gstRate),
       amount: round2(l.amount),
     }));
-    return { gst, columns, items };
+    return { gst, docs, columns, items };
   }
 
   async create(actor: AuthUser, input: QuotationInput, meta: RequestMeta) {
     assertBranchAccess(actor, input.branchId);
     const dates = this.dates(input);
     const created = await runInTransaction(async (tx) => {
-      const { gst, columns, items } = await this.priced(tx, input);
+      const { gst, docs, columns, items } = await this.priced(tx, input);
       const year = dates.quotationDate.getUTCFullYear();
-      const quotationNumber = formatDocNumber(NumberPrefixes.QUOTATION, year, await nextSequence(tx, `QUOTATION-${year}`));
-      const snapshot = await this.invoices.buildSnapshot(input.customerId, input.branchId, { sacCode: gst.sacCode }, tx);
+      const quotationNumber = formatConfigurableDocNumber(
+        docs.quotationPrefix || DocumentNumberDefaults.QUOTATION_PREFIX || NumberPrefixes.QUOTATION,
+        year,
+        await nextSequence(tx, `QUOTATION-${year}`),
+        {
+          separator: docs.quotationSeparator || DocumentNumberDefaults.QUOTATION_SEPARATOR,
+          padLength: docs.quotationPadLength || DocumentNumberDefaults.QUOTATION_PAD_LENGTH,
+        },
+      );
+      const snapshot = await this.invoices.buildSnapshot(
+        input.customerId,
+        input.branchId,
+        { sacCode: gst.sacCode, showBankDetails: columns.showBankDetails, unitLabels: LINE_UNIT_LABELS },
+        tx,
+      );
       return this.repo.create(
         {
           ...columns,
@@ -158,7 +194,12 @@ export class QuotationService {
       if (!locked || !QuotationRules.EDITABLE.includes(locked.status)) throw new BusinessRuleError(ErrorMessages.QUOTATION_NOT_EDITABLE);
       const { gst, columns, items } = await this.priced(tx, input);
       // Customer details are refreshed so the PDF shows the current address and contact.
-      const snapshot = await this.invoices.buildSnapshot(locked.customerId, locked.branchId, { sacCode: gst.sacCode }, tx);
+      const snapshot = await this.invoices.buildSnapshot(
+        locked.customerId,
+        locked.branchId,
+        { sacCode: gst.sacCode, showBankDetails: columns.showBankDetails, unitLabels: LINE_UNIT_LABELS },
+        tx,
+      );
       await this.repo.update(id, { ...columns, ...dates, snapshot: JSON.parse(JSON.stringify(snapshot)) as Prisma.InputJsonValue }, tx);
       await this.repo.replaceItems(id, items, tx);
     });
@@ -205,8 +246,24 @@ export class QuotationService {
         customerId: q.customerId,
         branchId: q.branchId,
         // Stored per-line discounts already include the quotation-level discount.
-        lines: q.items.map((i) => ({ serviceId: i.serviceId, stockItemId: i.stockItemId, description: i.description, quantity: i.quantity, rate: moneyNumber(i.rate), discount: moneyNumber(i.discount), gstRate: moneyNumber(i.gstRate) })),
-        opts: { applyGst: q.applyGst, isInterState: q.isInterState, discount: 0, isFreeService: false, notes: q.notes },
+        lines: q.items.map((i) => ({
+          serviceId: i.serviceId,
+          stockItemId: i.stockItemId,
+          description: i.description,
+          quantity: i.quantity,
+          unitType: i.unitType,
+          rate: moneyNumber(i.rate),
+          discount: moneyNumber(i.discount),
+          gstRate: moneyNumber(i.gstRate),
+        })),
+        opts: {
+          applyGst: q.applyGst,
+          isInterState: q.isInterState,
+          discount: 0,
+          isFreeService: false,
+          notes: q.notes,
+          showBankDetails: q.showBankDetails,
+        },
         snapshotExtra: { quotationNumber: q.quotationNumber },
       });
       await this.repo.update(id, { status: 'CONVERTED', invoiceId: issued.id }, tx);

@@ -22,8 +22,9 @@ import { ConfirmDialog, ErrorState, Field, FormCard, FormSection, LoadingBlock, 
 import { CustomerPicker, SearchSelect } from '@/components/Pickers';
 import { formatMoney, toNumber } from '@/lib/utils';
 import { InvoiceOptions, TotalsSummary, type InvoiceOptionsValue } from '@/components/FinanceWidgets';
+import type { UnitType } from '@/types';
 import { Button, Card, Input, NativeSelect } from '@/components/ui/primitives';
-import { FOR_INVOICE, PLACEHOLDERS } from '@/constants/ui';
+import { FOR_INVOICE, PLACEHOLDERS, UNIT_TYPES } from '@/constants/ui';
 import { useGoBack } from '@/hooks/useGoBack';
 
 interface Line {
@@ -34,6 +35,8 @@ interface Line {
   quantity: number;
   rate: number;
   gstRate: number;
+  unitType: UnitType;
+  discount: number;
 }
 
 let seq = 1;
@@ -45,12 +48,24 @@ const blank = (): Line => ({
   quantity: 1,
   rate: 0,
   gstRate: 18,
+  unitType: 'PCS',
+  discount: 0,
 });
 
-/** A saved bill back into form lines. Per-line discounts are folded into the invoice discount. */
+/** A saved bill back into form lines. Per-line discounts are preserved in editor lines. */
 const fromInvoice = (inv: Invoice): { lines: Line[]; opts: InvoiceOptionsValue } => ({
-  lines: (inv.items ?? []).map((i) => ({ key: seq++, serviceId: i.serviceId, stockItemId: i.stockItemId, description: i.description, quantity: i.quantity, rate: toNumber(i.rate), gstRate: toNumber(i.gstRate) })),
-  opts: { applyGst: inv.applyGst, isInterState: inv.isInterState, discount: inv.isFreeService ? 0 : toNumber(inv.discount), isFreeService: inv.isFreeService, notes: inv.notes ?? '' },
+  lines: (inv.items ?? []).map((i) => ({
+    key: seq++,
+    serviceId: i.serviceId,
+    stockItemId: i.stockItemId,
+    description: i.description,
+    quantity: i.quantity,
+    rate: toNumber(i.rate),
+    gstRate: toNumber(i.gstRate),
+    unitType: i.unitType ?? 'PCS',
+    discount: toNumber(i.discount),
+  })),
+  opts: { applyGst: inv.applyGst, isInterState: inv.isInterState, discount: inv.isFreeService ? 0 : toNumber(inv.discount), isFreeService: inv.isFreeService, notes: inv.notes ?? '', showBankDetails: inv.showBankDetails ?? false },
 });
 
 export default function InvoiceFormPage() {
@@ -79,6 +94,7 @@ export default function InvoiceFormPage() {
     discount: 0,
     isFreeService: false,
     notes: '',
+    showBankDetails: false,
   });
   const [confirm, setConfirm] = useState<'approve' | 'discard' | null>(null);
   const actions = useInvoiceActions();
@@ -105,7 +121,7 @@ export default function InvoiceFormPage() {
   const validLines = lines.filter((l) => l.description.trim().length >= 2 && l.quantity >= 1 && l.rate >= 0);
   const body = useMemo(
     () => ({
-      lines: validLines.map(({ key: _k, ...l }) => ({ ...l, discount: 0 })),
+      lines: validLines.map(({ key: _k, unitType, discount, ...l }) => ({ ...l, unitType, discount })),
       ...opts,
     }),
     [validLines, opts],
@@ -132,7 +148,7 @@ export default function InvoiceFormPage() {
     const parsed = parse();
     if (!parsed) return;
     actions.createManual.mutate(
-      { customerId: parsed.customerId, branchId: parsed.branchId, ...body, notes: opts.notes || null },
+      { customerId: parsed.customerId, branchId: parsed.branchId, ...body, notes: opts.notes || null, showBankDetails: opts.showBankDetails ?? false },
       { onSuccess: (inv) => navigate(ROUTES.INVOICE_DETAIL(inv.id)), onError: (e) => fromServer(e) },
     );
   };
@@ -141,7 +157,7 @@ export default function InvoiceFormPage() {
   const saveDraft = async () => {
     if (!draftId || !parse()) return false;
     try {
-      await draftActions.update.mutateAsync({ id: draftId, body: { ...body, notes: opts.notes || null } });
+      await draftActions.update.mutateAsync({ id: draftId, body: { ...body, notes: opts.notes || null, showBankDetails: opts.showBankDetails ?? false } });
       return true;
     } catch (e) {
       fromServer(e);
@@ -229,8 +245,12 @@ export default function InvoiceFormPage() {
                     {errors.lines}
                   </p>
                 )}
-                {lines.map((l, i) => (
-                  <div key={l.key} className="grid gap-3 rounded-xl border bg-slate-50/40 p-3.5 md:grid-cols-[1.4fr_2fr_80px_120px_90px_40px] md:items-start">
+                {lines.map((l, i) => {
+                  const hasDiscount = l.discount > 0 ||
+                    (l.serviceId ? services?.find((s) => s.id === l.serviceId)?.discountType !== 'NONE' : false) ||
+                    (l.stockItemId ? stockItems?.find((s) => s.id === l.stockItemId)?.discountType !== 'NONE' : false);
+                  return (
+                  <div key={l.key} className="grid gap-3 rounded-xl border bg-slate-50/40 p-3.5 md:grid-cols-[1.4fr_2fr_80px_70px_120px_90px_40px] md:items-start">
                     <Field label="Service / stock (optional)">
                       {/* One list for both: stock items carry negative values so they never clash with service ids. */}
                       <SearchSelect
@@ -256,7 +276,7 @@ export default function InvoiceFormPage() {
                           const part = stockItems?.find((x) => -x.id === value);
                           if (part) {
                             const { discount: _d, quantity: _q, ...patch } = stockInvoiceLine(part);
-                            update(l.key, patch);
+                            update(l.key, { ...patch, unitType: part.unit === 'RUNNING' ? 'RUNNING_FT' : 'PCS' });
                             return;
                           }
                           const s = services?.find((x) => x.id === value);
@@ -269,6 +289,7 @@ export default function InvoiceFormPage() {
                                   description: s.name,
                                   rate: s.effectivePrice,
                                   gstRate: s.gstApplicable ? s.gstRate : 0,
+                                  unitType: 'PCS' as UnitType,
                                 }
                               : { serviceId: null, stockItemId: null },
                           );
@@ -283,7 +304,7 @@ export default function InvoiceFormPage() {
                         type="number"
                         inputMode="numeric"
                         min={1}
-                        max={999}
+                        max={l.unitType === 'RUNNING_FT' ? 100_000 : 999}
                         value={l.quantity} placeholder={PLACEHOLDERS.QUANTITY}
                         onChange={(e) =>
                           update(l.key, {
@@ -291,6 +312,13 @@ export default function InvoiceFormPage() {
                           })
                         }
                       />
+                    </Field>
+                    <Field label="Unit">
+                      <NativeSelect value={l.unitType} onChange={(e) => update(l.key, { unitType: e.target.value as UnitType })}>
+                        {UNIT_TYPES.map((u) => (
+                          <option key={u.value} value={u.value}>{u.label}</option>
+                        ))}
+                      </NativeSelect>
                     </Field>
                     <Field label="Rate (₹)" required error={lineError(i, 'rate')}>
                       <Input
@@ -306,6 +334,19 @@ export default function InvoiceFormPage() {
                         }
                       />
                     </Field>
+                    {hasDiscount && (
+                      <Field label="Disc. (₹)" error={lineError(i, 'discount')}>
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          step="1"
+                          value={l.discount}
+                          placeholder={PLACEHOLDERS.AMOUNT}
+                          onChange={(e) => update(l.key, { discount: Math.max(0, Number(e.target.value) || 0) })}
+                        />
+                      </Field>
+                    )}
                     <Field label="GST %">
                       <NativeSelect value={l.gstRate} onChange={(e) => update(l.key, { gstRate: Number(e.target.value) })}>
                         {[0, 5, 12, 18, 28].map((r) => (
@@ -326,7 +367,7 @@ export default function InvoiceFormPage() {
                       <Trash2 className="text-red-500" />
                     </Button>
                   </div>
-                ))}
+                );})}
               </div>
             </FormSection>
             <FormSection step={3} title="Options" description="GST, discount and notes printed on the invoice.">

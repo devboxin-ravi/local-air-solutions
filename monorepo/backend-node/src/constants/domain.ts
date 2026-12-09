@@ -51,7 +51,7 @@ export const DeletedAccount = {
   STATUS_REASON: 'Deleted by the user from the app.',
 } as const;
 
-/** Document number prefixes. Final format: PREFIX-YYYY-000001 */
+/** Document number prefixes. Default format: PREFIX-YYYY-000001 (quotations use settings-driven LAS/2026/009). */
 export const NumberPrefixes = {
   BOOKING: 'LAS',
   INVOICE: 'INV',
@@ -61,7 +61,8 @@ export const NumberPrefixes = {
   AMC: 'AMC',
   CUSTOMER: 'CUS',
   STAFF: 'STF',
-  QUOTATION: 'QTN',
+  /** Fallback when documents.quotationPrefix is empty. */
+  QUOTATION: 'LAS',
   PURCHASE: 'PUR',
   /** Payment made to a supplier. */
   SUPPLIER_PAYMENT: 'SPY',
@@ -69,6 +70,35 @@ export const NumberPrefixes = {
   SUPPLIER: 'SUP',
 } as const;
 export const NUMBER_PAD_LENGTH = 6;
+
+/** Defaults for Settings → Documents (quotation / invoice number formats). */
+export const DocumentNumberDefaults = {
+  QUOTATION_PREFIX: 'LAS',
+  QUOTATION_SEPARATOR: '/',
+  QUOTATION_PAD_LENGTH: 3,
+  INVOICE_PREFIX: 'INV',
+  INVOICE_SEPARATOR: '-',
+  INVOICE_PAD_LENGTH: 6,
+} as const;
+
+/** Line quantity unit on quotations / invoices. */
+export const LineUnitTypes = {
+  PCS: 'PCS',
+  RUNNING_FT: 'RUNNING_FT',
+} as const;
+export const LINE_UNIT_TYPE_VALUES = ['PCS', 'RUNNING_FT'] as const;
+export const LINE_UNIT_LABELS: Record<(typeof LINE_UNIT_TYPE_VALUES)[number], string> = {
+  PCS: 'Pcs',
+  RUNNING_FT: 'Running Ft',
+};
+
+/** Master catalogue discount (service / stock item). */
+export const CatalogDiscountTypes = {
+  NONE: 'NONE',
+  PERCENTAGE: 'PERCENTAGE',
+  FIXED: 'FIXED',
+} as const;
+export const CATALOG_DISCOUNT_TYPE_VALUES = ['NONE', 'PERCENTAGE', 'FIXED'] as const;
 
 export const Finance = {
   DEFAULT_GST_RATE: 18,

@@ -281,6 +281,7 @@ export const ROW_ACTIONS = {
   VIEW_TITLE: 'Details',
   DOWNLOAD: 'Download PDF',
   EDIT: 'Edit',
+  CONVERT: 'Convert to invoice',
   CANCEL: 'Cancel',
   DELETE: 'Delete',
   /** Closes a record opened read-only with View. */
@@ -660,7 +661,8 @@ export const SETTING_SECTIONS: Record<string, { title: string; description: stri
   company: { title: 'Company Profile', description: 'Business identity used on invoices, apps and notifications.' },
   general: { title: 'General Settings', description: 'Operational policies for bookings and field staff.' },
   gst: { title: 'GST Settings', description: 'Default tax configuration for invoices.' },
-  payment: { title: 'Payment Settings', description: 'Payment policy and accepted methods.' },
+  payment: { title: 'Payment Settings', description: 'Payment policy, accepted methods and bank account details.' },
+  documents: { title: 'Document Settings', description: 'Quotation and invoice numbering, separators, padding and bank-details visibility.' },
   reminder: { title: 'Reminder Settings', description: 'Service and AMC reminder schedule.' },
   notification: { title: 'Notification Settings', description: 'Channels used for customer and staff notifications.' },
   whatsapp: { title: 'WhatsApp Integration', description: 'Manual wa.me sharing and WhatsApp Business Cloud API readiness.' },
@@ -669,6 +671,22 @@ export const SETTING_SECTIONS: Record<string, { title: string; description: stri
   appHome: { title: 'Customer App Content', description: 'Home banners, sections, “Need a service today” card and the welcome screens of the customer app.' },
   bookingTracker: { title: 'Booking Tracker', description: 'Steps, names and messages customers see while tracking a booking in the app.' },
 };
+
+/** Discount types shown on the service and stock item forms. */
+export const DISCOUNT_TYPES = [
+  { value: 'NONE', label: 'No discount' },
+  { value: 'PERCENTAGE', label: 'Percentage (%)' },
+  { value: 'FIXED', label: 'Fixed amount (₹)' },
+] as const;
+
+/** Unit types for line items in quotations and invoices. */
+export const UNIT_TYPES = [
+  { value: 'PCS', label: 'Pcs' },
+  { value: 'RUNNING_FT', label: 'Running Ft' },
+] as const;
+
+/** Maximum quantity allowed when unit type is Running Ft. */
+export const RUNNING_FT_QTY_MAX = 100_000;
 
 /** Stock items (units mirror the backend StockRules). */
 export const STOCK = {

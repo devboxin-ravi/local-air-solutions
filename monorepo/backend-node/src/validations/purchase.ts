@@ -87,6 +87,7 @@ const quotationContent = {
   applyGst: z.boolean().default(true),
   isInterState: z.boolean().default(false),
   discount: money.default(0),
+  showBankDetails: z.boolean().default(true),
   lines: z.array(invoiceLineSchema).min(1).max(50),
   quotationDate: dateOnly.optional().nullable(),
   validUntil: dateOnly.optional().nullable(),

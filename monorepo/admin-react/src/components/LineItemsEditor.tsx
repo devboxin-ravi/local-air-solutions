@@ -1,15 +1,15 @@
 /**
  * Line items of a bill (quotation or purchase): pick a service / stock item or type a custom line,
- * then quantity, rate and GST. UI only — lines in, changes out.
+ * then quantity, unit type, rate, optional discount and GST. UI only — lines in, changes out.
  */
 
 import { Plus, Trash2 } from 'lucide-react';
 import { SearchSelect } from '@/components/Pickers';
 import { Field } from '@/components/common';
 import { Button, Input, NativeSelect } from '@/components/ui/primitives';
-import { PLACEHOLDERS, STOCK } from '@/constants/ui';
+import { PLACEHOLDERS, RUNNING_FT_QTY_MAX, STOCK, UNIT_TYPES } from '@/constants/ui';
 import { formatMoney, toNumber } from '@/lib/utils';
-import type { Service, StockItem } from '@/types';
+import type { Service, StockItem, UnitType } from '@/types';
 
 export interface EditorLine {
   key: number;
@@ -19,13 +19,47 @@ export interface EditorLine {
   quantity: number;
   rate: number;
   gstRate: number;
+  unitType: UnitType;
+  discount: number;
 }
 
 let seq = 1;
-export const blankLine = (gstRate: number = STOCK.DEFAULT_GST_RATE): EditorLine => ({ key: seq++, serviceId: null, stockItemId: null, description: '', quantity: 1, rate: 0, gstRate });
+export const blankLine = (gstRate: number = STOCK.DEFAULT_GST_RATE): EditorLine => ({
+  key: seq++,
+  serviceId: null,
+  stockItemId: null,
+  description: '',
+  quantity: 1,
+  rate: 0,
+  gstRate,
+  unitType: 'PCS',
+  discount: 0,
+});
+
 /** Saved bill lines back into editor lines. */
-export const toEditorLines = (items: Array<{ serviceId?: number | null; stockItemId: number | null; description: string; quantity: number; rate: unknown; gstRate: unknown }>): EditorLine[] =>
-  items.map((i) => ({ key: seq++, serviceId: i.serviceId ?? null, stockItemId: i.stockItemId, description: i.description, quantity: i.quantity, rate: toNumber(i.rate as number), gstRate: toNumber(i.gstRate as number) }));
+export const toEditorLines = (
+  items: Array<{
+    serviceId?: number | null;
+    stockItemId: number | null;
+    description: string;
+    quantity: number;
+    rate: unknown;
+    gstRate: unknown;
+    unitType?: UnitType | null;
+    discount?: unknown;
+  }>,
+): EditorLine[] =>
+  items.map((i) => ({
+    key: seq++,
+    serviceId: i.serviceId ?? null,
+    stockItemId: i.stockItemId,
+    description: i.description,
+    quantity: i.quantity,
+    rate: toNumber(i.rate as number),
+    gstRate: toNumber(i.gstRate as number),
+    unitType: i.unitType ?? 'PCS',
+    discount: toNumber((i.discount ?? 0) as number),
+  }));
 
 /**
  * `sale`: services and stock items at their selling price, whole rupees (quotations).
@@ -34,6 +68,15 @@ export const toEditorLines = (items: Array<{ serviceId?: number | null; stockIte
 export type LineMode = 'sale' | 'purchase';
 
 const QTY_MAX: Record<LineMode, number> = { sale: 999, purchase: 100_000 };
+
+/** Compute the per-line discount amount from the master item's discount settings. */
+const computeDiscount = (qty: number, rate: number, discountType?: string, discountValue?: unknown): number => {
+  const val = toNumber(discountValue as number);
+  if (!discountType || discountType === 'NONE' || val <= 0) return 0;
+  if (discountType === 'PERCENTAGE') return Math.round((qty * rate * val) / 100);
+  if (discountType === 'FIXED') return Math.min(val, qty * rate);
+  return 0;
+};
 
 export const LineItemsEditor = ({
   lines,
@@ -73,19 +116,52 @@ export const LineItemsEditor = ({
   ];
 
   const pick = (key: number, value: number | null) => {
+    const line = lines.find((l) => l.key === key);
+    const qty = line?.quantity ?? 1;
+
     const item = stockItems.find((x) => -x.id === value);
     if (item) {
+      const rate = toNumber(mode === 'purchase' ? item.purchasePrice ?? 0 : item.salePrice);
+      const discount = mode === 'sale' ? computeDiscount(qty, rate, item.discountType, item.discountValue) : 0;
+      // Map stock unit RUNNING to RUNNING_FT, everything else to PCS
+      const unitType: UnitType = item.unit === 'RUNNING' ? 'RUNNING_FT' : 'PCS';
       update(key, {
         serviceId: null,
         stockItemId: item.id,
         description: item.name,
-        rate: toNumber(mode === 'purchase' ? item.purchasePrice ?? 0 : item.salePrice),
+        rate,
         gstRate: toNumber(item.gstRate),
+        unitType,
+        discount,
       });
       return;
     }
     const s = services.find((x) => x.id === value);
-    update(key, s ? { serviceId: s.id, stockItemId: null, description: s.name, rate: s.effectivePrice, gstRate: s.gstApplicable ? s.gstRate : 0 } : { serviceId: null, stockItemId: null });
+    if (s) {
+      const rate = s.effectivePrice;
+      const discount = computeDiscount(qty, rate, s.discountType, s.discountValue);
+      update(key, {
+        serviceId: s.id,
+        stockItemId: null,
+        description: s.name,
+        rate,
+        gstRate: s.gstApplicable ? s.gstRate : 0,
+        unitType: 'PCS',
+        discount,
+      });
+      return;
+    }
+    update(key, { serviceId: null, stockItemId: null });
+  };
+
+  /** True when the line's picked catalog item has a non-NONE discount type, or a manual discount was entered. */
+  const showDiscount = (l: EditorLine): boolean => {
+    if (l.discount > 0) return true;
+    const service = l.serviceId ? services.find((s) => s.id === l.serviceId) : null;
+    if (service && service.discountType && service.discountType !== 'NONE') return true;
+    const stock = l.stockItemId ? stockItems.find((s) => s.id === l.stockItemId) : null;
+    if (stock && stock.discountType && stock.discountType !== 'NONE') return true;
+    return false;
   };
 
   return (
@@ -96,7 +172,7 @@ export const LineItemsEditor = ({
         </p>
       )}
       {lines.map((l, i) => (
-        <div key={l.key} className="grid gap-3 rounded-xl border bg-slate-50/40 p-3.5 md:grid-cols-[1.4fr_2fr_90px_120px_90px_40px] md:items-start">
+        <div key={l.key} className="grid gap-3 rounded-xl border bg-slate-50/40 p-3.5 md:grid-cols-[1.4fr_2fr_80px_70px_120px_90px_40px] md:items-start">
           <Field label={mode === 'purchase' ? 'Stock item (optional)' : 'Service / stock (optional)'}>
             <SearchSelect id={`line-${l.key}-item`} noneLabel="Custom item" disabled={disabled} value={l.stockItemId ? -l.stockItemId : l.serviceId} options={options} onChange={(v) => pick(l.key, v)} />
           </Field>
@@ -108,12 +184,26 @@ export const LineItemsEditor = ({
               type="number"
               inputMode="numeric"
               min={1}
-              max={QTY_MAX[mode]}
+              max={l.unitType === 'RUNNING_FT' ? RUNNING_FT_QTY_MAX : QTY_MAX[mode]}
               value={l.quantity}
               placeholder={PLACEHOLDERS.QUANTITY}
-              onChange={(e) => update(l.key, { quantity: Math.max(1, Math.floor(Number(e.target.value)) || 1) })}
+              onChange={(e) => {
+                const qty = Math.max(1, Math.floor(Number(e.target.value)) || 1);
+                update(l.key, { quantity: qty });
+              }}
             />
           </Field>
+          {mode === 'sale' && (
+            <Field label="Unit">
+              <NativeSelect value={l.unitType} onChange={(e) => update(l.key, { unitType: e.target.value as UnitType })}>
+                {UNIT_TYPES.map((u) => (
+                  <option key={u.value} value={u.value}>
+                    {u.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+          )}
           <Field label="Rate (₹)" required error={lineError(i, 'rate')}>
             <Input
               type="number"
@@ -125,6 +215,19 @@ export const LineItemsEditor = ({
               onChange={(e) => update(l.key, { rate: Math.max(0, Number(e.target.value) || 0) })}
             />
           </Field>
+          {mode === 'sale' && showDiscount(l) && (
+            <Field label="Disc. (₹)" error={lineError(i, 'discount')}>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step="1"
+                value={l.discount}
+                placeholder={PLACEHOLDERS.AMOUNT}
+                onChange={(e) => update(l.key, { discount: Math.max(0, Number(e.target.value) || 0) })}
+              />
+            </Field>
+          )}
           <Field label="GST %">
             <NativeSelect value={l.gstRate} onChange={(e) => update(l.key, { gstRate: Number(e.target.value) })}>
               {STOCK.GST_RATES.map((r) => (

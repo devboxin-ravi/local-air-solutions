@@ -80,6 +80,8 @@ export interface InvoiceLineInput {
   stockItemId?: number | null;
   description: string;
   quantity: number;
+  /** Pcs or Running Ft — printed on quotation / invoice. */
+  unitType?: 'PCS' | 'RUNNING_FT';
   rate: number;
   discount?: number;
   gstRate?: number;

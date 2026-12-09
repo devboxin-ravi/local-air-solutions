@@ -82,6 +82,7 @@ export default function QuotationDetailPage() {
           snapshot={(q.snapshot ?? {}) as BillSnapshot}
           items={q.items ?? []}
           totals={q}
+          showBankDetails={q.showBankDetails}
         >
           {(q.subject || q.notes || q.terms) && (
             <div className="mt-6 space-y-3 border-t pt-4 text-[13px] text-slate-700">

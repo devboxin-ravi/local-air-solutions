@@ -8,6 +8,7 @@ export const SettingKeys = {
   GENERAL: 'general',
   GST: 'gst',
   PAYMENT: 'payment',
+  DOCUMENTS: 'documents',
   REMINDER: 'reminder',
   NOTIFICATION: 'notification',
   WHATSAPP: 'whatsapp',
@@ -93,6 +94,24 @@ export const DEFAULT_SETTINGS: Record<SettingKey, Record<string, unknown>> = {
     defaultUpiAccount: 1,
     upiChargePercent: 0,
     razorpayChargePercent: 0,
+    /** Printed on quotations / invoices when "Show bank details" is on. */
+    bankName: '',
+    bankAccountName: 'Local Air Solutions',
+    bankAccountNumber: '',
+    bankIfsc: '',
+    bankBranch: '',
+    /** Public URL of a UPI QR image (optional). */
+    upiQrCodeUrl: '',
+  },
+  documents: {
+    quotationPrefix: 'LAS',
+    quotationSeparator: '/',
+    quotationPadLength: 3,
+    invoicePrefix: 'INV',
+    invoiceSeparator: '-',
+    invoicePadLength: 6,
+    showBankOnQuotationDefault: true,
+    showBankOnInvoiceDefault: true,
   },
   reminder: {
     enabled: true,

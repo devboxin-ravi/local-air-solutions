@@ -5,7 +5,7 @@
  */
 
 import { Prisma } from '@prisma/client';
-import { AuditActions, ErrorMessages, NotificationEvents, NumberPrefixes, ReferenceTypes, Limits } from '../constants';
+import { AuditActions, DocumentNumberDefaults, ErrorMessages, LINE_UNIT_LABELS, Limits, NotificationEvents, NumberPrefixes, ReferenceTypes } from '../constants';
 import { FinanceRepository } from '../repositories/financeRepository';
 import { BookingRepository } from '../repositories/bookingRepository';
 import { CustomerRepository } from '../repositories/customerRepository';
@@ -13,7 +13,7 @@ import { MasterDataRepository } from '../repositories/masterDataRepository';
 import { Db, nextSequence, runInTransaction } from '../repositories/db';
 import type { AuthUser, InvoiceLineInput, InvoiceTotals, RequestMeta } from '../models';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../utils/errors';
-import { clip, formatDocNumber, formatInr, moneyNumber, parseDateOnly, round2, toPageMeta, toPageParams } from '../utils/helpers';
+import { catalogLineDiscount, clip, formatConfigurableDocNumber, formatDocNumber, formatInr, moneyNumber, parseDateOnly, round2, toPageMeta, toPageParams } from '../utils/helpers';
 import { logger } from '../utils/logger';
 import { assertBranchAccess, resolveBranchScope } from './accessControl';
 import { LedgerService } from './ledgerService';
@@ -27,6 +27,7 @@ export interface InvoiceOptions {
   discount: number;
   isFreeService: boolean;
   notes?: string | null;
+  showBankDetails?: boolean;
 }
 
 /** GST invoices have tax on them; non-GST invoices have none. */
@@ -63,7 +64,17 @@ export function calculateInvoice(lines: InvoiceLineInput[], opts: { applyGst: bo
     allocated = r2(allocated + share);
     const taxable = r2(l.net - share);
     gstTotal = r2(gstTotal + r2((taxable * l.gstRate) / 100));
-    return { serviceId: l.serviceId, stockItemId: l.stockItemId, description: l.description, quantity: l.quantity, rate: l.rate, discount: r2(l.lineDiscount + share), gstRate: l.gstRate, amount: l.gross };
+    return {
+      serviceId: l.serviceId,
+      stockItemId: l.stockItemId,
+      description: l.description,
+      quantity: l.quantity,
+      unitType: l.unitType ?? 'PCS',
+      rate: l.rate,
+      discount: r2(l.lineDiscount + share),
+      gstRate: l.gstRate,
+      amount: l.gross,
+    };
   });
 
   const discount = r2(lineDiscounts + invoiceDiscount);
@@ -174,9 +185,14 @@ export class InvoiceService {
     return calculateInvoice(lines, opts);
   }
 
-  /** Company, branch and customer details copied onto a bill (invoice or quotation). */
+  /** Company, branch, customer and bank details copied onto a bill (invoice or quotation). */
   async buildSnapshot(customerId: number, branchId: number, extra: Record<string, unknown>, db?: Db) {
-    const [company, customer, branch] = await Promise.all([this.settings.company(db), this.customers.findById(customerId, db), this.master.findBranch(branchId, db)]);
+    const [company, payment, customer, branch] = await Promise.all([
+      this.settings.company(db),
+      this.settings.payment(db),
+      this.customers.findById(customerId, db),
+      this.master.findBranch(branchId, db),
+    ]);
     const addr = customer?.addresses.find((a) => a.isDefault) ?? customer?.addresses[0];
     return {
       company,
@@ -188,16 +204,47 @@ export class InvoiceService {
         email: customer?.email,
         address: addr ? [addr.line1, addr.line2, addr.landmark, addr.city.name, addr.state.name, addr.pincode].filter(Boolean).join(', ') : '',
       },
+      bank: {
+        bankName: payment.bankName || '',
+        accountName: payment.bankAccountName || '',
+        accountNumber: payment.bankAccountNumber || '',
+        ifsc: payment.bankIfsc || '',
+        branch: payment.bankBranch || '',
+        upiId: payment.upiId || '',
+        upiPayeeName: payment.upiPayeeName || '',
+        qrCodeUrl: payment.upiQrCodeUrl || '',
+      },
       ...extra,
     };
+  }
+
+  /** Apply master catalogue discounts when the client did not send a line discount. */
+  private async withCatalogDiscounts(tx: Db, lines: InvoiceLineInput[]): Promise<InvoiceLineInput[]> {
+    const serviceIds = [...new Set(lines.map((l) => l.serviceId).filter((id): id is number => !!id))];
+    const stockIds = [...new Set(lines.map((l) => l.stockItemId).filter((id): id is number => !!id))];
+    const [services, stock] = await Promise.all([
+      serviceIds.length ? tx.service.findMany({ where: { id: { in: serviceIds } }, select: { id: true, discountType: true, discountValue: true } }) : Promise.resolve([]),
+      stockIds.length ? tx.stockItem.findMany({ where: { id: { in: stockIds } }, select: { id: true, discountType: true, discountValue: true } }) : Promise.resolve([]),
+    ]);
+    const byService = new Map(services.map((s) => [s.id, s]));
+    const byStock = new Map(stock.map((s) => [s.id, s]));
+    return lines.map((l) => {
+      if ((l.discount ?? 0) > 0) return { ...l, unitType: l.unitType ?? 'PCS' };
+      const cat = l.serviceId ? byService.get(l.serviceId) : l.stockItemId ? byStock.get(l.stockItemId) : undefined;
+      const discount = cat ? catalogLineDiscount(l.quantity, l.rate, cat.discountType, moneyNumber(cat.discountValue)) : 0;
+      return { ...l, unitType: l.unitType ?? 'PCS', discount };
+    });
   }
 
   /** Totals and invoice columns shared by drafts and issued invoices. */
   private async priced(tx: Db, args: InvoiceArgs) {
     const gst = await this.settings.gst(tx);
+    const docs = await this.settings.documents(tx);
     const applyGst = args.opts.applyGst && gst.enabled;
-    const totals = calculateInvoice(args.lines, { ...args.opts, applyGst });
-    const hsnCodes = await this.stock.hsnCodes(tx, args.lines);
+    const lines = await this.withCatalogDiscounts(tx, args.lines);
+    const totals = calculateInvoice(lines, { ...args.opts, applyGst });
+    const hsnCodes = await this.stock.hsnCodes(tx, lines);
+    const showBankDetails = args.opts.showBankDetails ?? docs.showBankOnInvoiceDefault ?? true;
     const columns = {
       subtotal: totals.subtotal,
       discount: totals.discount,
@@ -212,6 +259,7 @@ export class InvoiceService {
       grandTotal: totals.grandTotal,
       isFreeService: args.opts.isFreeService,
       notes: args.opts.notes ?? null,
+      showBankDetails,
     };
     const items = totals.lines.map((l) => ({
       serviceId: l.serviceId ?? null,
@@ -219,12 +267,13 @@ export class InvoiceService {
       description: l.description,
       hsnSac: (l.stockItemId ? hsnCodes.get(l.stockItemId) : null) ?? gst.sacCode,
       quantity: l.quantity,
+      unitType: l.unitType ?? 'PCS',
       rate: round2(l.rate),
       discount: round2(l.discount),
       gstRate: round2(l.gstRate),
       amount: round2(l.amount),
     }));
-    return { gst, totals, columns, items };
+    return { gst, docs, totals, columns, items };
   }
 
   /**
@@ -233,10 +282,23 @@ export class InvoiceService {
    */
   private async issueInTx(tx: Db, actor: AuthUser, args: InvoiceArgs, draftId?: number) {
     await this.stock.consume(tx, args.branchId, args.lines);
-    const { gst, totals, columns, items } = await this.priced(tx, args);
+    const { gst, docs, totals, columns, items } = await this.priced(tx, args);
     const year = new Date().getFullYear();
-    const invoiceNumber = formatDocNumber(NumberPrefixes.INVOICE, year, await nextSequence(tx, `INVOICE-${year}`));
-    const snapshot = await this.buildSnapshot(args.customerId, args.branchId, { sacCode: gst.sacCode, ...(args.snapshotExtra ?? {}) }, tx);
+    const invoiceNumber = formatConfigurableDocNumber(
+      docs.invoicePrefix || DocumentNumberDefaults.INVOICE_PREFIX || NumberPrefixes.INVOICE,
+      year,
+      await nextSequence(tx, `INVOICE-${year}`),
+      {
+        separator: docs.invoiceSeparator || DocumentNumberDefaults.INVOICE_SEPARATOR,
+        padLength: docs.invoicePadLength || DocumentNumberDefaults.INVOICE_PAD_LENGTH,
+      },
+    );
+    const snapshot = await this.buildSnapshot(
+      args.customerId,
+      args.branchId,
+      { sacCode: gst.sacCode, showBankDetails: columns.showBankDetails, unitLabels: LINE_UNIT_LABELS, ...(args.snapshotExtra ?? {}) },
+      tx,
+    );
 
     // Prepaid payments already verified against the booking/AMC are applied to this invoice.
     const prepaid = await this.repo.findUnappliedVerifiedPayments({ bookingId: args.bookingId, amcContractId: args.amcContractId }, tx);

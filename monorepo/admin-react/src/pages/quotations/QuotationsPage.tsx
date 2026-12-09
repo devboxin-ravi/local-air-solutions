@@ -1,5 +1,5 @@
 /**
- * Accounts → Quotations / Estimates: list with status, validity and quick PDF.
+ * Accounts → Quotations / Estimates: list with status, validity, PDF and convert-to-invoice.
  */
 
 import { useState } from 'react';
@@ -24,6 +24,7 @@ export default function QuotationsPage() {
   const { data, isLoading, error, refetch } = useQuotationList(list.query);
   const actions = useQuotationActions();
   const [toDelete, setToDelete] = useState<Quotation | null>(null);
+  const [toConvert, setToConvert] = useState<Quotation | null>(null);
 
   const columns: Column<Quotation>[] = [
     {
@@ -70,6 +71,11 @@ export default function QuotationsPage() {
           onDownload={() => void actions.downloadPdf(q.id, q.quotationNumber)}
           onView={() => navigate(ROUTES.QUOTATION_DETAIL(q.id))}
           onEdit={can('quotations.edit') && QUOTATION.EDITABLE.includes(q.status) ? () => navigate(ROUTES.QUOTATION_EDIT(q.id)) : undefined}
+          onConvert={
+            QUOTATION.CONVERTIBLE.includes(q.status) && can('quotations.edit') && can('invoices.create')
+              ? () => setToConvert(q)
+              : undefined
+          }
           onDelete={can('quotations.delete') && q.status !== 'CONVERTED' ? () => setToDelete(q) : undefined}
         />
       ),
@@ -113,6 +119,27 @@ export default function QuotationsPage() {
               options={QUOTATION.STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] ?? humanize(s) }))}
             />
           </FilterBar>
+        }
+      />
+      <ConfirmDialog
+        open={!!toConvert}
+        onOpenChange={(o) => !o && setToConvert(null)}
+        title={QUOTATION.CONVERT_TITLE}
+        description={
+          toConvert
+            ? `${toConvert.quotationNumber}: ${formatMoney(toConvert.grandTotal)} to ${toConvert.customer.fullName}. ${QUOTATION.CONVERT_NOTE}`
+            : QUOTATION.CONVERT_NOTE
+        }
+        confirmLabel={QUOTATION.CONVERT}
+        loading={actions.convert.isPending}
+        onConfirm={() =>
+          toConvert &&
+          actions.convert.mutate(toConvert.id, {
+            onSuccess: (r) => {
+              setToConvert(null);
+              if (r.invoiceId) navigate(ROUTES.INVOICE_DETAIL(r.invoiceId));
+            },
+          })
         }
       />
       <ConfirmDialog
