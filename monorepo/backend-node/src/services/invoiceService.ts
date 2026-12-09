@@ -204,16 +204,20 @@ export class InvoiceService {
         email: customer?.email,
         address: addr ? [addr.line1, addr.line2, addr.landmark, addr.city.name, addr.state.name, addr.pincode].filter(Boolean).join(', ') : '',
       },
-      bank: {
-        bankName: payment.bankName || '',
-        accountName: payment.bankAccountName || '',
-        accountNumber: payment.bankAccountNumber || '',
-        ifsc: payment.bankIfsc || '',
-        branch: payment.bankBranch || '',
-        upiId: payment.upiId || '',
-        upiPayeeName: payment.upiPayeeName || '',
-        qrCodeUrl: payment.upiQrCodeUrl || '',
-      },
+      bank: (() => {
+        const billKey = Number(payment.billUpiAccount) === 2 && payment.upiId2 ? 2 : 1;
+        const upiId = billKey === 2 ? payment.upiId2 : payment.upiId;
+        const upiPayeeName = billKey === 2 ? payment.upiPayeeName2 || payment.upiPayeeName : payment.upiPayeeName;
+        return {
+          bankName: payment.bankName || '',
+          accountName: payment.bankAccountName || '',
+          accountNumber: payment.bankAccountNumber || '',
+          ifsc: payment.bankIfsc || '',
+          branch: payment.bankBranch || '',
+          upiId: upiId || '',
+          upiPayeeName: upiPayeeName || '',
+        };
+      })(),
       ...extra,
     };
   }

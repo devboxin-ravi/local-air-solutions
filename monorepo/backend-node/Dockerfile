@@ -42,6 +42,9 @@ COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/dist-seed ./dist-seed
 
+# Brand logo for invoice / quotation PDFs (versioned under uploads/brand)
+COPY --from=builder /app/uploads/brand ./uploads/brand
+
 # Entrypoint: migrate → seed → start
 COPY docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh

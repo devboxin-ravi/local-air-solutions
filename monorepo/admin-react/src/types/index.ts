@@ -813,14 +813,21 @@ export interface Quotation extends BillTotals {
   snapshot?: unknown;
 }
 
-/** Bank details stored in company settings and snapshotted on bills. */
+/** Bank / UPI details snapshotted onto quotations and invoices. */
 export interface BankDetails {
   bankName?: string | null;
+  /** Snapshot field names (from API). */
+  accountName?: string | null;
+  accountNumber?: string | null;
+  ifsc?: string | null;
+  branch?: string | null;
+  upiId?: string | null;
+  upiPayeeName?: string | null;
+  /** Legacy aliases still used by some settings forms. */
   bankAccountName?: string | null;
   bankAccountNumber?: string | null;
   bankIfsc?: string | null;
   bankBranch?: string | null;
-  upiQrCodeUrl?: string | null;
 }
 
 /** Document numbering settings. */

@@ -196,3 +196,13 @@ export const codeFromName = (name: string, max = 30): string =>
 
 export const priceLabel = (s: { pricingType: string; basePrice: number | string }): string =>
   s.pricingType === 'QUOTATION' ? 'On quotation' : s.pricingType === 'FREE' ? 'Free' : `${s.pricingType === 'STARTING' ? 'From ' : ''}${formatMoney(s.basePrice)}`;
+
+/** Master discount display for service/stock list cells. */
+export const discountLabel = (d: { discountType?: string | null; discountValue?: unknown }): string => {
+  const type = d.discountType ?? 'NONE';
+  const value = toNumber(d.discountValue);
+  if (type === 'NONE' || value <= 0) return '—';
+  if (type === 'PERCENTAGE') return `${value}%`;
+  if (type === 'FIXED') return formatMoney(value);
+  return '—';
+};

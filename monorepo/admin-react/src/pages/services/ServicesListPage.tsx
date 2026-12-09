@@ -11,7 +11,7 @@ import { useCategories } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
 import { ROUTES } from '@/constants/routes';
 import { PRICING_TYPES, ROW_ACTIONS } from '@/constants/ui';
-import { assetUrl, priceLabel } from '@/lib/utils';
+import { assetUrl, discountLabel, priceLabel } from '@/lib/utils';
 import type { Service } from '@/types';
 import { ActiveBadge, Badge, ConfirmDialog, PageHeader } from '@/components/common';
 import { DataTable, RowActions, type Column } from '@/components/DataTable';
@@ -48,6 +48,15 @@ export default function ServicesListPage() {
     },
     { key: 'category', header: 'Category', cell: (s) => <Badge tone="blue">{s.category.name}</Badge> },
     { key: 'basePrice', header: 'Pricing', sortable: true, cell: (s) => <span className="num font-semibold">{priceLabel(s)}</span> },
+    {
+      key: 'discount',
+      header: 'Discount',
+      cell: (s) => (
+        <span className={s.discountType && s.discountType !== 'NONE' ? 'num font-semibold text-brand-navy' : 'text-muted-foreground'}>
+          {discountLabel(s)}
+        </span>
+      ),
+    },
     { key: 'durationMinutes', header: 'Duration', sortable: true, cell: (s) => `${s.durationMinutes} min` },
     { key: 'gst', header: 'GST', cell: (s) => (s.gstApplicable ? `${s.gstRate}%` : 'Exempt') },
     { key: 'reminder', header: 'Reminder', cell: (s) => (s.reminderEligible ? <Badge tone="green">{s.reminderIntervalMonths ?? 'Default'} {s.reminderIntervalMonths ? 'mo' : ''}</Badge> : <span className="text-muted-foreground">—</span>) },
